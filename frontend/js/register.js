@@ -1,14 +1,13 @@
 /**
  * Register Page Script
  */
-
 document.addEventListener('DOMContentLoaded', () => {
   const registerForm = document.getElementById('registerForm');
   
   if (!registerForm) return;
 
   // Redirect if already logged in
-  if (APIUtils.isAuthenticated()) {
+  if (AuthAPI.isAuthenticated()) {
     window.location.href = 'event_list.html';
     return;
   }
@@ -43,24 +42,12 @@ async function handleRegisterSubmit(event) {
 
   // Validate inputs
   const errors = {};
-  if (!firstName) {
-    errors.firstName = 'First name is required';
-  }
-  if (!lastName) {
-    errors.lastName = 'Last name is required';
-  }
-  if (!validateEmail(email)) {
-    errors.email = 'Please enter a valid email';
-  }
-  if (!phone) {
-    errors.phone = 'Phone number is required';
-  }
-  if (!validatePassword(password)) {
-    errors.password = 'Password must be at least 6 characters';
-  }
-  if (password !== passwordConfirm) {
-    errors.passwordConfirm = 'Passwords do not match';
-  }
+  if (!firstName) errors.firstName = 'First name is required';
+  if (!lastName) errors.lastName = 'Last name is required';
+  if (!validateEmail(email)) errors.email = 'Please enter a valid email';
+  if (!phone) errors.phone = 'Phone number is required';
+  if (!validatePassword(password)) errors.password = 'Password must be at least 6 characters';
+  if (password !== passwordConfirm) errors.passwordConfirm = 'Passwords do not match';
 
   if (Object.keys(errors).length > 0) {
     displayFormErrors(errors, form);
@@ -72,13 +59,7 @@ async function handleRegisterSubmit(event) {
   submitButton.textContent = 'Creating Account...';
 
   try {
-    const response = await AuthAPI.register(
-      email,
-      password,
-      firstName,
-      lastName,
-      phone
-    );
+    const response = await AuthAPI.register(email, password, firstName, lastName, phone);
     
     showNotification('Registration successful! Please check your email to verify your account.', 'success');
     setTimeout(() => {
