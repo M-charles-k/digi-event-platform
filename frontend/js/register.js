@@ -41,8 +41,7 @@ async function handleRegisterSubmit(event) {
     const password =
         document.getElementById("password").value;
 
-    const passwordConfirm =
-        document.getElementById("passwordConfirm").value;
+    
 
     // Validation
 
@@ -51,8 +50,7 @@ async function handleRegisterSubmit(event) {
         lastName === "" ||
         email === "" ||
         phone === "" ||
-        password === "" ||
-        passwordConfirm === ""
+        password === "" ||""
     ) {
 
         if (formError) {
@@ -82,7 +80,7 @@ async function handleRegisterSubmit(event) {
             email,
             phone,
             password,
-            passwordConfirm
+          
         );
 
         if (!response.success) {

@@ -6,14 +6,14 @@ const router = express.Router();
 
 // Register
 router.post('/register', async (req, res) => {
-  const { name, email, password } = req.body;
+  const { fullName, email, password } = req.body;
 
   // Hash password
   const hashedPassword = await bcrypt.hash(password, 10);
 
   const { data, error } = await supabase
     .from('users')
-    .insert([{ name, email, password: hashedPassword }]);
+    .insert([{ fullName, email, password: hashedPassword }]);
 
   if (error) return res.status(500).json({ success: false, message: error.message });
 
@@ -35,7 +35,7 @@ router.post('/login', async (req, res) => {
   const isMatch = await bcrypt.compare(password, data.password);
   if (!isMatch) return res.status(401).json({ success: false, message: 'Invalid email or password' });
 
-  res.json({ success: true, user: { id: data.id, name: data.name, email: data.email } });
+  res.json({ success: true, user: { id: data.id, fullName: data.fullName, email: data.email } });
 });
 
 module.exports = router;

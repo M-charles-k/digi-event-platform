@@ -39,13 +39,13 @@ function getAuthHeaders() {
 // REGISTER
 // ================================
 
-async function register(name, email, password,) {
+async function register(fullName, email, password,) {
   try {
     const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
       method: "POST",
       headers: getAuthHeaders(),
       body: JSON.stringify({
-        name: fullName,
+        fullName: fullName,
         email: email,
     
         password: password,
