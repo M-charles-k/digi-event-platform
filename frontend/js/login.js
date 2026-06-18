@@ -1,14 +1,13 @@
 /**
  * Login Page Script
  */
-
 document.addEventListener('DOMContentLoaded', () => {
   const loginForm = document.getElementById('loginForm');
   
   if (!loginForm) return;
 
   // Redirect if already logged in
-  if (APIUtils.isAuthenticated()) {
+  if (AuthAPI.isAuthenticated()) {
     window.location.href = 'event_list.html';
     return;
   }

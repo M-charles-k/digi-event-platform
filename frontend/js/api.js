@@ -1,7 +1,7 @@
 // API Configuration
 const API_BASE_URL = 'https://event-time-1.onrender.com';
 
-// Store token in localStorage
+// ===== Token Helpers =====
 const setToken = (token) => {
   localStorage.setItem('authToken', token);
 };
@@ -22,7 +22,7 @@ const getAuthHeaders = () => {
   };
 };
 
-// AUTH API CALLS
+// ===== AUTH API CALLS =====
 const registerUser = async (fullName, email, phone, password, passwordConfirm) => {
   try {
     const response = await fetch(`${API_BASE_URL}/auth/register`, {
@@ -77,7 +77,7 @@ const getProfile = async () => {
   }
 };
 
-// EVENT API CALLS
+// ===== EVENT API CALLS =====
 const getAllEvents = async (category = '', search = '') => {
   try {
     let url = `${API_BASE_URL}/events`;
@@ -146,7 +146,7 @@ const deleteEvent = async (eventId) => {
   }
 };
 
-// BOOKING API CALLS
+// ===== BOOKING API CALLS =====
 const createBooking = async (bookingData) => {
   try {
     const response = await fetch(`${API_BASE_URL}/bookings`, {
@@ -196,24 +196,4 @@ const cancelBooking = async (bookingId) => {
   }
 };
 
-const getAllBookings = async () => {
-  try {
-    const response = await fetch(`${API_BASE_URL}/bookings`, {
-      method: 'GET',
-      headers: getAuthHeaders(),
-    });
-    return await response.json();
-  } catch (error) {
-    return { success: false, message: error.message };
-  }
-};
-
-// AUTH CHECK
-const isAuthenticated = () => {
-  return !!getToken();
-};
-
-const getCurrentUser = () => {
-  const user = localStorage.getItem('user');
-  return user ? JSON.parse(user) : null;
-};
+const getAll
