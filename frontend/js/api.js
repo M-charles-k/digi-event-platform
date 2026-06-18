@@ -23,7 +23,7 @@ const getAuthHeaders = () => {
 };
 
 // ===== AUTH API CALLS =====
-const registerUser = async (fullName, email, phone, password, passwordConfirm) => {
+async function registerUser(fullName, email, phone, password, passwordConfirm) {
   try {
     const response = await fetch(`${API_BASE_URL}/auth/register`, {
       method: 'POST',
@@ -39,9 +39,9 @@ const registerUser = async (fullName, email, phone, password, passwordConfirm) =
   } catch (error) {
     return { success: false, message: error.message };
   }
-};
+}
 
-const loginUser = async (email, password) => {
+async function loginUser(email, password) {
   try {
     const response = await fetch(`${API_BASE_URL}/auth/login`, {
       method: 'POST',
@@ -57,15 +57,15 @@ const loginUser = async (email, password) => {
   } catch (error) {
     return { success: false, message: error.message };
   }
-};
+}
 
-const logoutUser = () => {
+function logoutUser() {
   removeToken();
   localStorage.removeItem('user');
   return { success: true, message: 'Logged out successfully' };
-};
+}
 
-const getProfile = async () => {
+async function getProfile() {
   try {
     const response = await fetch(`${API_BASE_URL}/auth/profile`, {
       method: 'GET',
@@ -75,125 +75,24 @@ const getProfile = async () => {
   } catch (error) {
     return { success: false, message: error.message };
   }
+}
+
+// ===== AUTH CHECK =====
+function isAuthenticated() {
+  return !!getToken();
+}
+
+function getCurrentUser() {
+  const user = localStorage.getItem('user');
+  return user ? JSON.parse(user) : null;
+}
+
+// ===== Wrap in AuthAPI Object =====
+const AuthAPI = {
+  registerUser,
+  loginUser,
+  logoutUser,
+  getProfile,
+  isAuthenticated,
+  getCurrentUser
 };
-
-// ===== EVENT API CALLS =====
-const getAllEvents = async (category = '', search = '') => {
-  try {
-    let url = `${API_BASE_URL}/events`;
-    const params = new URLSearchParams();
-    if (category) params.append('category', category);
-    if (search) params.append('search', search);
-    if (params.toString()) url += '?' + params.toString();
-
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: getAuthHeaders(),
-    });
-    return await response.json();
-  } catch (error) {
-    return { success: false, message: error.message };
-  }
-};
-
-const getEventById = async (eventId) => {
-  try {
-    const response = await fetch(`${API_BASE_URL}/events/${eventId}`, {
-      method: 'GET',
-      headers: getAuthHeaders(),
-    });
-    return await response.json();
-  } catch (error) {
-    return { success: false, message: error.message };
-  }
-};
-
-const createEvent = async (eventData) => {
-  try {
-    const response = await fetch(`${API_BASE_URL}/events`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(eventData),
-    });
-    return await response.json();
-  } catch (error) {
-    return { success: false, message: error.message };
-  }
-};
-
-const updateEvent = async (eventId, eventData) => {
-  try {
-    const response = await fetch(`${API_BASE_URL}/events/${eventId}`, {
-      method: 'PUT',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(eventData),
-    });
-    return await response.json();
-  } catch (error) {
-    return { success: false, message: error.message };
-  }
-};
-
-const deleteEvent = async (eventId) => {
-  try {
-    const response = await fetch(`${API_BASE_URL}/events/${eventId}`, {
-      method: 'DELETE',
-      headers: getAuthHeaders(),
-    });
-    return await response.json();
-  } catch (error) {
-    return { success: false, message: error.message };
-  }
-};
-
-// ===== BOOKING API CALLS =====
-const createBooking = async (bookingData) => {
-  try {
-    const response = await fetch(`${API_BASE_URL}/bookings`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(bookingData),
-    });
-    return await response.json();
-  } catch (error) {
-    return { success: false, message: error.message };
-  }
-};
-
-const getMyBookings = async () => {
-  try {
-    const response = await fetch(`${API_BASE_URL}/bookings/my-bookings`, {
-      method: 'GET',
-      headers: getAuthHeaders(),
-    });
-    return await response.json();
-  } catch (error) {
-    return { success: false, message: error.message };
-  }
-};
-
-const getBookingById = async (bookingId) => {
-  try {
-    const response = await fetch(`${API_BASE_URL}/bookings/${bookingId}`, {
-      method: 'GET',
-      headers: getAuthHeaders(),
-    });
-    return await response.json();
-  } catch (error) {
-    return { success: false, message: error.message };
-  }
-};
-
-const cancelBooking = async (bookingId) => {
-  try {
-    const response = await fetch(`${API_BASE_URL}/bookings/${bookingId}/cancel`, {
-      method: 'PUT',
-      headers: getAuthHeaders(),
-    });
-    return await response.json();
-  } catch (error) {
-    return { success: false, message: error.message };
-  }
-};
-
-const getAll
