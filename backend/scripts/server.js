@@ -1,12 +1,12 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
-const errorHandler = require('./middleware/errorHandler');
+const errorHandler = require('../middleware/errorHandler');
 
 // Import routes
-const authRoutes = require('./routes/authRoutes');
-const eventRoutes = require('./routes/eventRoutes');
-const bookingRoutes = require('./routes/bookingRoutes');
+const authRoutes = require('../routes/authRoutes');
+const eventRoutes = require('../routes/eventRoutes');
+const bookingRoutes = require('../routes/bookingRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
