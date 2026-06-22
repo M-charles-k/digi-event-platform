@@ -48,11 +48,13 @@ router.post('/register', async (req, res) => {
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
 
+    // FIX: the users table column is "name", not "fullName" — that
+    // mismatch was causing "Could not find the 'fullName' column" errors.
     // .select() added — by default, Supabase's insert() does NOT return
     // the inserted row, so `data` would be null and `data[0]` would throw.
     const { data, error } = await supabase
       .from('users')
-      .insert([{ fullName, email, phone, password: hashedPassword }])
+      .insert([{ name: fullName, email, phone, password: hashedPassword }])
       .select();
 
     if (error) {
@@ -66,7 +68,7 @@ router.post('/register', async (req, res) => {
       success: true,
       user: {
         id: newUser.id,
-        fullName: newUser.fullName,
+        fullName: newUser.name,
         email: newUser.email,
         phone: newUser.phone
       }
@@ -113,7 +115,7 @@ router.post('/login', async (req, res) => {
       success: true,
       user: {
         id: data.id,
-        fullName: data.fullName,
+        fullName: data.name,
         email: data.email,
         phone: data.phone
       }
