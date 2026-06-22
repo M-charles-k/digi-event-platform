@@ -62,3 +62,79 @@
 .events-error {
     color: #ff8a8a;
 }
+
+/* ================================
+   Event Card — new additions
+   (price, category, description,
+   footer layout, status states)
+   ================================ */
+
+.event-image {
+    overflow: hidden;
+}
+
+.event-image img {
+    display: block;
+    border: none;
+    border-radius: 0;
+    shape-outside: none;
+}
+
+.event-category-pill {
+    display: inline-block;
+    background: #fff3e0;
+    color: #b35900;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border-radius: 20px;
+    margin-bottom: 10px;
+}
+
+.event-meta {
+    color: #777;
+    font-size: 14px;
+    margin: 4px 0 10px;
+}
+
+.event-description {
+    color: #555;
+    font-size: 14px;
+    line-height: 1.5;
+    margin-bottom: 14px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.event-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10px;
+}
+
+.event-price {
+    font-weight: 700;
+    color: #222;
+    font-size: 16px;
+}
+
+.event-info .view-event-btn {
+    margin-top: 0;
+}
+
+.events-status {
+    text-align: center;
+    color: rgb(246, 242, 242);
+    padding: 60px 20px;
+    font-size: 16px;
+    grid-column: 1 / -1;
+}
+
+.events-error {
+    color: #ff8a8a;
+}
