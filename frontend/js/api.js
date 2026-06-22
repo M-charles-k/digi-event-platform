@@ -63,6 +63,14 @@ async function register(fullName, email, phone, password) {
         });
 
         const data = await response.json();
+
+        // If email confirmation is off, Supabase returns a session
+        // immediately — log the user in right away in that case.
+        if (data.success && data.token) {
+            setToken(data.token);
+            localStorage.setItem("user", JSON.stringify(data.user));
+        }
+
         return data;
 
     } catch (error) {
@@ -218,4 +226,95 @@ const AuthAPI = {
 
     getCurrentUser
 
+};
+
+// ================================
+// EVENTS
+// ================================
+
+async function getAllEvents() {
+    try {
+        const response = await fetch(`${API_BASE_URL}/api/events`, {
+            method: "GET",
+            headers: getJsonHeaders()
+        });
+
+        return await response.json();
+
+    } catch (error) {
+        return {
+            success: false,
+            message: "Could not reach the server. Please check your connection and try again."
+        };
+    }
+}
+
+async function getEventById(id) {
+    try {
+        const response = await fetch(`${API_BASE_URL}/api/events/${id}`, {
+            method: "GET",
+            headers: getJsonHeaders()
+        });
+
+        return await response.json();
+
+    } catch (error) {
+        return {
+            success: false,
+            message: "Could not reach the server. Please check your connection and try again."
+        };
+    }
+}
+
+const EventsAPI = {
+    getAllEvents,
+    getEventById
+};
+
+// ================================
+// BOOKINGS
+// ================================
+
+async function createBooking(eventId, tierId, quantity) {
+    try {
+        const response = await fetch(`${API_BASE_URL}/api/bookings`, {
+            method: "POST",
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+                event_id: eventId,
+                tier_id: tierId,
+                quantity
+            })
+        });
+
+        return await response.json();
+
+    } catch (error) {
+        return {
+            success: false,
+            message: "Could not reach the server. Please check your connection and try again."
+        };
+    }
+}
+
+async function getMyBookings() {
+    try {
+        const response = await fetch(`${API_BASE_URL}/api/bookings`, {
+            method: "GET",
+            headers: getAuthHeaders()
+        });
+
+        return await response.json();
+
+    } catch (error) {
+        return {
+            success: false,
+            message: "Could not reach the server. Please check your connection and try again."
+        };
+    }
+}
+
+const BookingsAPI = {
+    createBooking,
+    getMyBookings
 };

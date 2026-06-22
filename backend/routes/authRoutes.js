@@ -1,5 +1,4 @@
 const express = require('express');
-const bcrypt = require('bcryptjs');
 const supabase = require('../config/supabase');
 
 const router = express.Router();
@@ -8,8 +7,6 @@ const router = express.Router();
 router.post('/register', async (req, res) => {
   const { fullName, email, phone, password } = req.body;
 
-  // Basic input validation — prevents undefined values from reaching
-  // bcrypt/Supabase and causing confusing 500 errors.
   if (!fullName || !email || !password) {
     return res.status(400).json({
       success: false,
@@ -25,53 +22,35 @@ router.post('/register', async (req, res) => {
   }
 
   try {
-    // Check for an existing account with this email first, so a duplicate
-    // doesn't crash on a DB constraint error or silently create a second
-    // account with the same email.
-    const { data: existingUser, error: lookupError } = await supabase
-      .from('users')
-      .select('id')
-      .eq('email', email)
-      .maybeSingle();
-
-    if (lookupError) {
-      return res.status(500).json({ success: false, message: lookupError.message });
-    }
-
-    if (existingUser) {
-      return res.status(409).json({
-        success: false,
-        message: 'An account with this email already exists.'
-      });
-    }
-
-    // Hash password
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    // FIX: the users table column is "name", not "fullName" — that
-    // mismatch was causing "Could not find the 'fullName' column" errors.
-    // .select() added — by default, Supabase's insert() does NOT return
-    // the inserted row, so `data` would be null and `data[0]` would throw.
-    const { data, error } = await supabase
-      .from('users')
-      .insert([{ name: fullName, email, phone, password: hashedPassword }])
-      .select();
+    // Supabase Auth handles password hashing, duplicate-email checks,
+    // and JWT issuance for us. fullName/phone are stored as user metadata
+    // since we're not keeping a separate profiles table right now.
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          fullName,
+          phone
+        }
+      }
+    });
 
     if (error) {
-      return res.status(500).json({ success: false, message: error.message });
+      return res.status(400).json({ success: false, message: error.message });
     }
 
-    const newUser = data[0];
-
-    // Never send the hashed password back to the client.
     res.status(201).json({
       success: true,
       user: {
-        id: newUser.id,
-        fullName: newUser.name,
-        email: newUser.email,
-        phone: newUser.phone
-      }
+        id: data.user.id,
+        fullName: data.user.user_metadata.fullName,
+        email: data.user.email,
+        phone: data.user.user_metadata.phone
+      },
+      // May be null if your Supabase project requires email confirmation
+      // before a session is issued — see note below in the chat response.
+      token: data.session ? data.session.access_token : null
     });
 
   } catch (err) {
@@ -91,34 +70,24 @@ router.post('/login', async (req, res) => {
   }
 
   try {
-    const { data, error } = await supabase
-      .from('users')
-      .select('*')
-      .eq('email', email)
-      .maybeSingle();
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password
+    });
 
     if (error) {
-      return res.status(500).json({ success: false, message: error.message });
-    }
-
-    if (!data) {
-      return res.status(401).json({ success: false, message: 'Invalid email or password' });
-    }
-
-    const isMatch = await bcrypt.compare(password, data.password);
-
-    if (!isMatch) {
       return res.status(401).json({ success: false, message: 'Invalid email or password' });
     }
 
     res.json({
       success: true,
       user: {
-        id: data.id,
-        fullName: data.name,
-        email: data.email,
-        phone: data.phone
-      }
+        id: data.user.id,
+        fullName: data.user.user_metadata.fullName,
+        email: data.user.email,
+        phone: data.user.user_metadata.phone
+      },
+      token: data.session.access_token
     });
 
   } catch (err) {
