@@ -41,16 +41,20 @@ async function handleRegisterSubmit(event) {
     const password =
         document.getElementById("password").value;
 
-    
+    // FIX: passwordConfirm was referenced before but never read from the DOM,
+    // causing a ReferenceError that silently killed the whole submit handler.
+    const passwordConfirm =
+        document.getElementById("passwordConfirm").value;
 
     // Validation
-
+    // FIX: removed the stray `|| ""` that did nothing, and added a clean check
     if (
         firstName === "" ||
         lastName === "" ||
         email === "" ||
         phone === "" ||
-        password === "" ||""
+        password === "" ||
+        passwordConfirm === ""
     ) {
 
         if (formError) {
@@ -75,12 +79,12 @@ async function handleRegisterSubmit(event) {
 
     try {
 
+        // FIX: now passes phone, matching AuthAPI.register's real signature
         const response = await AuthAPI.register(
             fullName,
             email,
             phone,
-            password,
-          
+            password
         );
 
         if (!response.success) {

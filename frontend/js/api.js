@@ -20,6 +20,14 @@ function removeToken() {
     localStorage.removeItem("authToken");
 }
 
+// Plain JSON headers — used for register/login where no token exists yet
+function getJsonHeaders() {
+    return {
+        "Content-Type": "application/json"
+    };
+}
+
+// Authenticated headers — used for requests that require a logged-in user
 function getAuthHeaders() {
 
     const token = getToken();
@@ -38,37 +46,31 @@ function getAuthHeaders() {
 // ================================
 // REGISTER
 // ================================
-
-async function register(fullName, email, password,) {
-  try {
-    const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
-      method: "POST",
-      headers: getAuthHeaders(),
-      body: JSON.stringify({
-        fullName: fullName,
-        email: email,
-    
-        password: password,
-    
-      })
-    });
+// FIX: signature now matches the 4 arguments register.js actually sends
+// (fullName, email, phone, password). Previously "phone" was missing,
+// which shifted "password" into the wrong slot.
+async function register(fullName, email, phone, password) {
+    try {
+        const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
+            method: "POST",
+            headers: getJsonHeaders(),
+            body: JSON.stringify({
+                fullName,
+                email,
+                phone,
+                password
+            })
+        });
 
         const data = await response.json();
-
         return data;
 
     } catch (error) {
-
         return {
-
             success: false,
-
-            message: error.message
-
+            message: "Could not reach the server. Please check your connection and try again."
         };
-
     }
-
 }
 
 // ================================
@@ -83,7 +85,7 @@ async function login(email, password) {
 
             method: "POST",
 
-            headers: getAuthHeaders(),
+            headers: getJsonHeaders(),
 
             body: JSON.stringify({
 
@@ -118,7 +120,7 @@ async function login(email, password) {
 
             success: false,
 
-            message: error.message
+            message: "Could not reach the server. Please check your connection and try again."
 
         };
 
@@ -168,7 +170,7 @@ async function getProfile() {
 
             success: false,
 
-            message: error.message
+            message: "Could not reach the server. Please check your connection and try again."
 
         };
 

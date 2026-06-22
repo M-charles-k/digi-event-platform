@@ -2,10 +2,10 @@
   "name": "event-next-door",
   "version": "1.0.0",
   "description": "An event booking application",
-  "main": "backend/index.js",
+  "main": "backend/server.js",
   "scripts": {
-    "start": "node backend/index.js",
-    "dev": "nodemon backend/index.js"
+    "start": "node backend/server.js",
+    "dev": "nodemon backend/server.js"
   },
   "keywords": [
     "events",
