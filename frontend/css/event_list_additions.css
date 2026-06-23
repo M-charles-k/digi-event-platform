@@ -74,7 +74,8 @@
 }
 
 .event-image img {
-    display: block;
+
+    display:inline-block;
     border: none;
     border-radius: 0;
     shape-outside: none;
