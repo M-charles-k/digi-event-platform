@@ -44,37 +44,19 @@ function renderEvents(events) {
 
 function buildEventCard(event) {
     const imageUrl = event.image || "https://placehold.co/600x400?text=Event";
-    const price = formatPrice(event.price);
     const dateLabel = formatDate(event.date);
 
     return `
-        <div class="event-card">
+        <a href="event_details.html?id=${event.id}" class="event-card">
             <div class="event-image">
                 <img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(event.title)}">
             </div>
             <div class="event-info">
-                ${event.category ? `<span class="event-category-pill">${escapeHtml(event.category)}</span>` : ""}
                 <h3>${escapeHtml(event.title)}</h3>
-                <p class="event-meta">${dateLabel}${event.location ? " · " + escapeHtml(event.location) : ""}</p>
-                ${event.description ? `<p class="event-description">${escapeHtml(event.description)}</p>` : ""}
-                <div class="event-footer">
-                    <span class="event-price">${price}</span>
-                    <a href="event_details.html?id=${event.id}" class="view-event-btn">View Details</a>
-                </div>
+                <p class="event-meta">${dateLabel}</p>
             </div>
-        </div>
+        </a>
     `;
-}
-
-function formatPrice(price) {
-    if (price === null || price === undefined || price === "") {
-        return "Free";
-    }
-    const num = Number(price);
-    if (Number.isNaN(num) || num === 0) {
-        return "Free";
-    }
-    return `KSh ${num.toLocaleString()}`;
 }
 
 function formatDate(dateString) {

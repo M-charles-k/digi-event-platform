@@ -4,17 +4,25 @@
    footer layout, status states)
    ================================ */
 
+.event-grid {
+    align-items: start;
+}
+
 .event-image {
+    height: auto;
+    max-height: 320px;
     overflow: hidden;
-    background: #f5f0eb;
 }
 
 .event-image img {
+    width: 100%;
+    height: auto;
+    max-height: 320px;
     display: block;
     border: none;
     border-radius: 0;
     shape-outside: none;
-    object-fit: contain;
+    object-fit: cover;
 }
 
 .event-category-pill {
