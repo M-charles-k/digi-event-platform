@@ -314,7 +314,25 @@ async function getMyBookings() {
     }
 }
 
+async function cancelBooking(bookingId) {
+    try {
+        const response = await fetch(`${API_BASE_URL}/api/bookings/${bookingId}/cancel`, {
+            method: "PUT",
+            headers: getAuthHeaders()
+        });
+
+        return await response.json();
+
+    } catch (error) {
+        return {
+            success: false,
+            message: "Could not reach the server. Please check your connection and try again."
+        };
+    }
+}
+
 const BookingsAPI = {
     createBooking,
-    getMyBookings
+    getMyBookings,
+    cancelBooking
 };

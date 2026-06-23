@@ -1,88 +1,95 @@
-// Check authentication
-document.addEventListener('DOMContentLoaded', () => {
-  if (!isAuthenticated()) {
-    showAlert('Please login to view your bookings', 'error');
-    setTimeout(() => {
-      window.location.href = 'login.html';
-    }, 2000);
-    return;
-  }
-  loadMyBookings();
+// ======================================
+// Event Next Door - My Bookings Script
+// ======================================
+
+document.addEventListener("DOMContentLoaded", () => {
+    if (!AuthAPI.isAuthenticated()) {
+        window.location.href = "login.html";
+        return;
+    }
+
+    loadBookings();
 });
 
-async function loadMyBookings() {
-  try {
-    showLoading(true);
-    const result = await getMyBookings();
+async function loadBookings() {
+    const container = document.getElementById("bookingsContainer");
+    if (!container) return;
 
-    if (result.success && result.bookings) {
-      displayBookings(result.bookings);
-    } else {
-      showAlert('Failed to load bookings', 'error');
+    container.innerHTML = `<p style="text-align:center;color:rgb(246,242,242);">Loading your bookings...</p>`;
+
+    const response = await BookingsAPI.getMyBookings();
+
+    if (!response.success) {
+        container.innerHTML = `<p style="text-align:center;color:#ff8a8a;">${escapeHtml(response.message || "Could not load your bookings.")}</p>`;
+        return;
     }
-  } catch (error) {
-    showAlert(error.message, 'error');
-  } finally {
-    showLoading(false);
-  }
-}
 
-function displayBookings(bookings) {
-  const container = document.getElementById('bookingsContainer');
-  if (!container) return;
+    const bookings = response.bookings || [];
 
-  if (bookings.length === 0) {
-    container.innerHTML = '<p style="text-align: center; padding: 20px;">No bookings found</p>';
-    return;
-  }
-
-  container.innerHTML = bookings
-    .map(
-      (booking) => `
-    <div class="booking-card" style="border: 1px solid #ddd; padding: 15px; margin: 10px 0; border-radius: 8px;">
-      <h3>${booking.eventId.title}</h3>
-      <p><strong>Booking ID:</strong> ${booking.bookingId}</p>
-      <p><strong>Date:</strong> ${new Date(booking.eventId.date).toLocaleDateString()}</p>
-      <p><strong>Ticket Type:</strong> ${booking.ticketType}</p>
-      <p><strong>Quantity:</strong> ${booking.ticketQuantity}</p>
-      <p><strong>Total Price:</strong> KSH ${booking.totalPrice.toLocaleString()}</p>
-      <p><strong>Status:</strong> <span style="padding: 5px 10px; border-radius: 4px; background: ${getStatusColor(booking.bookingStatus)};">${booking.bookingStatus.toUpperCase()}</span></p>
-      ${booking.bookingStatus !== 'cancelled' ? `<button onclick="cancelBookingHandler('${booking._id}')" style="margin-top: 10px; padding: 8px 15px; background: #f44336; color: white; border: none; border-radius: 4px; cursor: pointer;">Cancel Booking</button>` : ''}
-    </div>
-  `
-    )
-    .join('');
-}
-
-function getStatusColor(status) {
-  switch (status) {
-    case 'confirmed':
-      return '#4CAF50';
-    case 'pending':
-      return '#FFC107';
-    case 'cancelled':
-      return '#f44336';
-    default:
-      return '#999';
-  }
-}
-
-async function cancelBookingHandler(bookingId) {
-  if (!confirm('Are you sure you want to cancel this booking?')) return;
-
-  try {
-    showLoading(true);
-    const result = await cancelBooking(bookingId);
-
-    if (result.success) {
-      showAlert('Booking cancelled successfully', 'success');
-      loadMyBookings();
-    } else {
-      showAlert(result.message, 'error');
+    if (bookings.length === 0) {
+        container.innerHTML = `<p style="text-align:center;color:rgb(246,242,242);">You haven't booked any events yet.</p>`;
+        return;
     }
-  } catch (error) {
-    showAlert(error.message, 'error');
-  } finally {
-    showLoading(false);
-  }
+
+    container.innerHTML = bookings.map(buildBookingCard).join("");
+
+    container.querySelectorAll("[data-cancel-id]").forEach((btn) => {
+        btn.addEventListener("click", () => handleCancel(btn.dataset.cancelId));
+    });
+}
+
+function buildBookingCard(booking) {
+    // These come from the joined query in bookingController.getUserBookings —
+    // "events" and "event_tiers" are the alias names used in that select().
+    const event = booking.events || {};
+    const tier = booking.event_tiers || {};
+
+    const dateLabel = formatDate(event.date);
+    const isCancelled = booking.status === "cancelled";
+    const total = Number(booking.total_price || 0).toLocaleString();
+
+    return `
+        <div class="booking-card">
+            <h3>${escapeHtml(event.title || "Event")}</h3>
+            <p>${dateLabel}${event.location ? " · " + escapeHtml(event.location) : ""}</p>
+            <p>Ticket: ${escapeHtml(tier.name || "—")} × ${booking.quantity}</p>
+            <p>Total: KSh ${total}</p>
+            <p>Status: <strong class="${isCancelled ? "booking-status-cancelled" : ""}">${escapeHtml(booking.status || "confirmed")}</strong></p>
+            ${!isCancelled ? `<button class="booking-cancel-btn" data-cancel-id="${booking.id}">Cancel Booking</button>` : ""}
+        </div>
+    `;
+}
+
+async function handleCancel(bookingId) {
+    if (!confirm("Cancel this booking?")) {
+        return;
+    }
+
+    const response = await BookingsAPI.cancelBooking(bookingId);
+
+    if (!response.success) {
+        alert(response.message || "Could not cancel this booking.");
+        return;
+    }
+
+    // Reload the list so the cancelled booking's status/button updates
+    loadBookings();
+}
+
+function formatDate(dateString) {
+    if (!dateString) return "Date TBA";
+    const d = new Date(dateString);
+    if (Number.isNaN(d.getTime())) return dateString;
+    return d.toLocaleDateString(undefined, {
+        weekday: "short",
+        year: "numeric",
+        month: "short",
+        day: "numeric"
+    });
+}
+
+function escapeHtml(str) {
+    const div = document.createElement("div");
+    div.textContent = String(str);
+    return div.innerHTML;
 }

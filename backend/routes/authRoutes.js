@@ -76,6 +76,16 @@ router.post('/login', async (req, res) => {
     });
 
     if (error) {
+      // Give a specific, actionable message when the account exists but
+      // hasn't been confirmed yet — everything else stays generic so we
+      // don't reveal whether an email is registered.
+      if (error.message.toLowerCase().includes('email not confirmed')) {
+        return res.status(401).json({
+          success: false,
+          message: 'Please check your inbox and confirm your email before logging in.'
+        });
+      }
+
       return res.status(401).json({ success: false, message: 'Invalid email or password' });
     }
 

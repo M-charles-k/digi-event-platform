@@ -84,7 +84,8 @@ const createBooking = async (req, res) => {
         tier_id,
         quantity: qty,
         total_price: totalPrice,
-        status: 'confirmed'
+        status: 'confirmed',
+        booking_date: new Date().toISOString()
       }])
       .select()
       .maybeSingle();
