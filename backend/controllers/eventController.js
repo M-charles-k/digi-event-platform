@@ -54,7 +54,8 @@ const getEventById = async (req, res) => {
       .select(`
         *,
         users(first_name, last_name, email),
-        reviews(id, rating, review_text, users(first_name))
+        reviews(id, rating, review_text, users(first_name)),
+        event_tiers(id, name, price, quantity_available, quantity_booked)
       `)
       .eq('id', id)
       .single();
@@ -69,7 +70,10 @@ const getEventById = async (req, res) => {
 
     res.json({
       success: true,
-      data: event
+      event: {
+        ...event,
+        tiers: event.event_tiers || []
+      }
     });
   } catch (err) {
     res.status(500).json({
@@ -135,7 +139,6 @@ const updateEvent = async (req, res) => {
     const { id } = req.params;
     const updateData = req.body;
 
-    // Check if user is the organizer
     const { data: event, error: fetchError } = await supabase
       .from('events')
       .select('organizer_id')
@@ -182,7 +185,6 @@ const deleteEvent = async (req, res) => {
   try {
     const { id } = req.params;
 
-    // Check if user is the organizer
     const { data: event, error: fetchError } = await supabase
       .from('events')
       .select('organizer_id')
