@@ -20,13 +20,19 @@
 
 .event-card {
     position: relative;
-    display: block;
+    display: flexbox;
     margin-bottom: 20px;
     border-radius: 12px;
     overflow: hidden;
     background: transparent;
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 6px 16px rgba(159, 25, 25, 0.35);
     break-inside: avoid;
+    height:fit-content;
+    width: fit-content;
+    margin-left: auto;
+    margin-right: auto;
+    
+    
 }
 
 .event-image {
@@ -35,12 +41,14 @@
 }
 
 .event-image img {
-    width: 100%;
+    width:270px;
     height: auto;
     display: block;
     border: none;
     border-radius: 0;
     shape-outside: none;
+    
+    
 }
 
 .event-info {
@@ -49,12 +57,13 @@
     right: 0;
     bottom: 0;
     padding: 30px 16px 14px;
-    background: linear-gradient(to top, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0));
+    background: linear-gradient(to top, rgba(152, 9, 9, 0.88), rgba(193, 184, 184, 0));
+    
 }
 
 .event-info h3 {
     color: #fff;
-    font-size: 18px;
+    font-size: 16px;
     margin: 0 0 4px;
 }
 
