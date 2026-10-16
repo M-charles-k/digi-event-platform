@@ -1,188 +1,208 @@
 const supabase = require('../config/supabase');
 
-// Get user bookings
-const getUserBookings = async (req, res) => {
+// Create a booking
+const createBooking = async (req, res) => {
+  const userId = req.user.id;
+  const { event_id, tier_id, quantity } = req.body;
+
+  if (!event_id || !tier_id || !quantity) {
+    return res.status(400).json({
+      success: false,
+      message: 'event_id, tier_id, and quantity are required.'
+    });
+  }
+
+  const qty = Number(quantity);
+
+  if (!Number.isInteger(qty) || qty < 1) {
+    return res.status(400).json({
+      success: false,
+      message: 'Quantity must be a whole number of 1 or more.'
+    });
+  }
+
   try {
-    const { data: bookings, error } = await supabase
+    const { data: tier, error: tierError } = await supabase
+      .from('event_tiers')
+      .select('*')
+      .eq('id', tier_id)
+      .eq('event_id', event_id)
+      .maybeSingle();
+
+    if (tierError) {
+      return res.status(500).json({ success: false, message: tierError.message });
+    }
+
+    if (!tier) {
+      return res.status(404).json({ success: false, message: 'Ticket tier not found for this event.' });
+    }
+
+    const remaining = tier.quantity_available - tier.quantity_booked;
+
+    if (qty > remaining) {
+      return res.status(409).json({
+        success: false,
+        message: remaining > 0
+          ? `Only ${remaining} ${tier.name} ticket(s) left.`
+          : `${tier.name} tickets are sold out.`
+      });
+    }
+
+    const totalPrice = Number(tier.price) * qty;
+
+    const { data: updatedTier, error: reserveError } = await supabase
+      .from('event_tiers')
+      .update({ quantity_booked: tier.quantity_booked + qty })
+      .eq('id', tier_id)
+      .eq('quantity_booked', tier.quantity_booked)
+      .select()
+      .maybeSingle();
+
+    if (reserveError) {
+      return res.status(500).json({ success: false, message: reserveError.message });
+    }
+
+    if (!updatedTier) {
+      return res.status(409).json({
+        success: false,
+        message: 'These tickets were just booked by someone else. Please try again.'
+      });
+    }
+
+    const { data: booking, error: bookingError } = await supabase
+      .from('bookings')
+      .insert([{
+        user_id: userId,
+        event_id,
+        tier_id,
+        quantity: qty,
+        total_price: totalPrice,
+        status: 'confirmed',
+        booking_date: new Date().toISOString()
+      }])
+      .select()
+      .maybeSingle();
+
+    if (bookingError) {
+      await supabase
+        .from('event_tiers')
+        .update({ quantity_booked: tier.quantity_booked })
+        .eq('id', tier_id);
+
+      return res.status(500).json({ success: false, message: bookingError.message });
+    }
+
+    res.status(201).json({ success: true, booking });
+
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Booking failed. Please try again.' });
+  }
+};
+
+// Get all bookings for the logged-in user, with event + tier details
+const getUserBookings = async (req, res) => {
+  const userId = req.user.id;
+
+  try {
+    const { data, error } = await supabase
       .from('bookings')
       .select(`
         *,
-        events(title, start_date, end_date, location)
+        events:event_id ( title, date, location, image ),
+        event_tiers:tier_id ( name )
       `)
-      .eq('user_id', req.user.id)
+      .eq('user_id', userId)
       .order('booking_date', { ascending: false });
 
     if (error) {
-      return res.status(400).json({
-        success: false,
-        message: 'Failed to fetch bookings',
-        error: error.message
-      });
+      return res.status(500).json({ success: false, message: error.message });
     }
 
-    res.json({
-      success: true,
-      data: bookings
-    });
+    res.json({ success: true, bookings: data });
+
   } catch (err) {
-    res.status(500).json({
-      success: false,
-      message: 'Error fetching bookings',
-      error: err.message
-    });
+    res.status(500).json({ success: false, message: 'Failed to load bookings. Please try again.' });
   }
 };
 
-// Create booking
-const createBooking = async (req, res) => {
-  try {
-    const { event_id, number_of_attendees } = req.body;
-
-    if (!event_id) {
-      return res.status(400).json({
-        success: false,
-        message: 'Event ID is required'
-      });
-    }
-
-    // Get event details for pricing
-    const { data: event, error: eventError } = await supabase
-      .from('events')
-      .select('price, max_attendees')
-      .eq('id', event_id)
-      .single();
-
-    if (eventError) {
-      return res.status(404).json({
-        success: false,
-        message: 'Event not found',
-        error: eventError.message
-      });
-    }
-
-    // Calculate total price
-    const total_price = event.price * (number_of_attendees || 1);
-
-    // Create booking
-    const { data: booking, error } = await supabase
-      .from('bookings')
-      .insert([{
-        user_id: req.user.id,
-        event_id,
-        number_of_attendees: number_of_attendees || 1,
-        total_price,
-        booking_status: 'confirmed'
-      }])
-      .select();
-
-    if (error) {
-      return res.status(400).json({
-        success: false,
-        message: 'Failed to create booking',
-        error: error.message
-      });
-    }
-
-    res.status(201).json({
-      success: true,
-      message: 'Booking created successfully',
-      data: booking[0]
-    });
-  } catch (err) {
-    res.status(500).json({
-      success: false,
-      message: 'Error creating booking',
-      error: err.message
-    });
-  }
-};
-
-// Cancel booking
+// Cancel a booking and release the reserved seats back to the tier
 const cancelBooking = async (req, res) => {
-  try {
-    const { id } = req.params;
+  const userId = req.user.id;
+  const { id } = req.params;
 
-    // Verify user owns this booking
+  try {
     const { data: booking, error: fetchError } = await supabase
       .from('bookings')
-      .select('user_id')
+      .select('*')
       .eq('id', id)
-      .single();
+      .eq('user_id', userId)
+      .maybeSingle();
 
-    if (fetchError || booking.user_id !== req.user.id) {
-      return res.status(403).json({
-        success: false,
-        message: 'Not authorized to cancel this booking'
-      });
+    if (fetchError) {
+      return res.status(500).json({ success: false, message: fetchError.message });
     }
 
-    // Update booking status
-    const { data: updatedBooking, error } = await supabase
+    if (!booking) {
+      return res.status(404).json({ success: false, message: 'Booking not found.' });
+    }
+
+    if (booking.status === 'cancelled') {
+      return res.status(400).json({ success: false, message: 'Booking is already cancelled.' });
+    }
+
+    const { error: updateError } = await supabase
       .from('bookings')
-      .update({ booking_status: 'cancelled' })
-      .eq('id', id)
-      .select();
+      .update({ status: 'cancelled' })
+      .eq('id', id);
 
-    if (error) {
-      return res.status(400).json({
-        success: false,
-        message: 'Failed to cancel booking',
-        error: error.message
-      });
+    if (updateError) {
+      return res.status(500).json({ success: false, message: updateError.message });
     }
 
-    res.json({
-      success: true,
-      message: 'Booking cancelled successfully',
-      data: updatedBooking[0]
-    });
+    const { data: tier } = await supabase
+      .from('event_tiers')
+      .select('quantity_booked')
+      .eq('id', booking.tier_id)
+      .maybeSingle();
+
+    if (tier) {
+      await supabase
+        .from('event_tiers')
+        .update({ quantity_booked: Math.max(0, tier.quantity_booked - booking.quantity) })
+        .eq('id', booking.tier_id);
+    }
+
+    res.json({ success: true, message: 'Booking cancelled.' });
+
   } catch (err) {
-    res.status(500).json({
-      success: false,
-      message: 'Error cancelling booking',
-      error: err.message
-    });
+    res.status(500).json({ success: false, message: 'Failed to cancel booking. Please try again.' });
   }
 };
 
-// Get event attendees
 const getEventAttendees = async (req, res) => {
-  try {
-    const { eventId } = req.params;
+  const { eventId } = req.params;
 
-    const { data: bookings, error } = await supabase
+  try {
+    const { data, error } = await supabase
       .from('bookings')
-      .select(`
-        *,
-        users(first_name, last_name, email)
-      `)
+      .select('quantity, status, user_id')
       .eq('event_id', eventId)
-      .eq('booking_status', 'confirmed');
+      .eq('status', 'confirmed');
 
     if (error) {
-      return res.status(400).json({
-        success: false,
-        message: 'Failed to fetch attendees',
-        error: error.message
-      });
+      return res.status(500).json({ success: false, message: error.message });
     }
 
-    res.json({
-      success: true,
-      data: bookings
-    });
+    res.json({ success: true, attendees: data });
+
   } catch (err) {
-    res.status(500).json({
-      success: false,
-      message: 'Error fetching attendees',
-      error: err.message
-    });
+    res.status(500).json({ success: false, message: 'Failed to load attendees. Please try again.' });
   }
 };
 
 module.exports = {
-  getUserBookings,
   createBooking,
+  getUserBookings,
   cancelBooking,
   getEventAttendees
 };

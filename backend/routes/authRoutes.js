@@ -1,113 +1,99 @@
 const express = require('express');
-const router = express.Router();
-const { body, validationResult } = require('express-validator');
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
 const supabase = require('../config/supabase');
 
-// Register endpoint
-router.post('/register', [
-  body('email').isEmail(),
-  body('password').isLength({ min: 6 }),
-  body('name').notEmpty()
-], async (req, res) => {
+const router = express.Router();
+
+// Register
+router.post('/register', async (req, res) => {
+  const { fullName, email, phone, password } = req.body;
+
+  if (!fullName || !email || !password) {
+    return res.status(400).json({
+      success: false,
+      message: 'Full name, email, and password are required.'
+    });
+  }
+
+  if (password.length < 6) {
+    return res.status(400).json({
+      success: false,
+      message: 'Password must be at least 6 characters long.'
+    });
+  }
+
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ success: false, errors: errors.array() });
-    }
-
-    const { email, password, name, phone } = req.body;
-
-    // Hash password
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    // Create user in Supabase Auth
-    const { data: authUser, error: authError } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
-      password
-    });
-
-    if (authError) {
-      return res.status(400).json({ success: false, message: authError.message });
-    }
-
-    // Store additional user info in public.users table
-    const { data: user, error: userError } = await supabase
-      .from('users')
-      .insert([
-        {
-          id: authUser.user.id,
-          email,
-          name,
-          phone,
-          password: hashedPassword
+      password,
+      options: {
+        data: {
+          fullName,
+          phone
         }
-      ]);
+      }
+    });
 
-    if (userError) {
-      return res.status(400).json({ success: false, message: userError.message });
+    if (error) {
+      return res.status(400).json({ success: false, message: error.message });
     }
 
-    res.json({
+    res.status(201).json({
       success: true,
-      message: 'Registration successful',
-      userId: authUser.user.id
+      user: {
+        id: data.user.id,
+        fullName: data.user.user_metadata.fullName,
+        email: data.user.email,
+        phone: data.user.user_metadata.phone
+      },
+      token: data.session ? data.session.access_token : null
     });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Registration failed. Please try again.' });
   }
 });
 
-// Login endpoint
-router.post('/login', [
-  body('email').isEmail(),
-  body('password').notEmpty()
-], async (req, res) => {
+// Login
+router.post('/login', async (req, res) => {
+  const { email, password } = req.body;
+
+  if (!email || !password) {
+    return res.status(400).json({
+      success: false,
+      message: 'Email and password are required.'
+    });
+  }
+
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ success: false, errors: errors.array() });
-    }
-
-    const { email, password } = req.body;
-
-    // Sign in with Supabase Auth
     const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password
     });
 
     if (error) {
-      return res.status(401).json({ success: false, message: 'Invalid credentials' });
-    }
+      if (error.message.toLowerCase().includes('email not confirmed')) {
+        return res.status(401).json({
+          success: false,
+          message: 'Please check your inbox and confirm your email before logging in.'
+        });
+      }
 
-    // Generate JWT token
-    const token = jwt.sign(
-      { userId: data.user.id, email: data.user.email },
-      process.env.JWT_SECRET || 'your_jwt_secret_key',
-      { expiresIn: '24h' }
-    );
+      return res.status(401).json({ success: false, message: 'Invalid email or password' });
+    }
 
     res.json({
       success: true,
-      message: 'Login successful',
-      token,
-      userId: data.user.id,
-      email: data.user.email
+      user: {
+        id: data.user.id,
+        fullName: data.user.user_metadata.fullName,
+        email: data.user.email,
+        phone: data.user.user_metadata.phone
+      },
+      token: data.session.access_token
     });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-});
 
-// Logout endpoint
-router.post('/logout', async (req, res) => {
-  try {
-    await supabase.auth.signOut();
-    res.json({ success: true, message: 'Logout successful' });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Login failed. Please try again.' });
   }
 });
 
