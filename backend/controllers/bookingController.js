@@ -35,7 +35,10 @@ const createBooking = async (req, res) => {
     }
 
     if (!tier) {
-      return res.status(404).json({ success: false, message: 'Ticket tier not found for this event.' });
+      return res.status(404).json({
+        success: false,
+        message: 'Ticket tier not found for this event.'
+      });
     }
 
     const remaining = tier.quantity_available - tier.quantity_booked;
@@ -47,9 +50,11 @@ const createBooking = async (req, res) => {
           ? `Only ${remaining} ${tier.name} ticket(s) left.`
           : `${tier.name} tickets are sold out.`
       });
+
     }
 
     const totalPrice = Number(tier.price) * qty;
+
 
     // Reserve the seats first using a conditional update: only succeeds if
     // quantity_booked hasn't changed since we read it (i.e. nobody else
@@ -64,16 +69,22 @@ const createBooking = async (req, res) => {
       .maybeSingle();
 
     if (reserveError) {
-      return res.status(500).json({ success: false, message: reserveError.message });
+      return res.status(500).json({
+        success: false,
+        message: reserveError.message
+      });
     }
 
+
     if (!updatedTier) {
+
       // Someone else booked in the meantime — ask the client to retry
       return res.status(409).json({
         success: false,
         message: 'These tickets were just booked by someone else. Please try again.'
       });
     }
+
 
     // Now create the booking record itself
     const { data: booking, error: bookingError } = await supabase
@@ -152,10 +163,14 @@ const cancelBooking = async (req, res) => {
 
     if (!booking) {
       return res.status(404).json({ success: false, message: 'Booking not found.' });
+
     }
 
     if (booking.status === 'cancelled') {
-      return res.status(400).json({ success: false, message: 'Booking is already cancelled.' });
+      return res.status(400).json({
+        success: false,
+        message: 'Booking is already cancelled.'
+      });
     }
 
     const { error: updateError } = await supabase
@@ -164,8 +179,12 @@ const cancelBooking = async (req, res) => {
       .eq('id', id);
 
     if (updateError) {
-      return res.status(500).json({ success: false, message: updateError.message });
+      return res.status(500).json({
+        success: false,
+        message: updateError.message
+      });
     }
+
 
     // Release the seats back to the tier
     const { data: tier } = await supabase

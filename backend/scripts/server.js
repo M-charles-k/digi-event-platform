@@ -57,7 +57,6 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// 404 handler
 app.use((req, res) => {
   res.status(404).json({
     success: false,
@@ -65,7 +64,6 @@ app.use((req, res) => {
   });
 });
 
-// Error handling middleware
 app.use(errorHandler);
 
 // Start server
@@ -74,4 +72,5 @@ app.listen(PORT, () => {
   console.log(`📝 Environment: ${process.env.NODE_ENV || 'development'}`);
 });
 
+module.exports = app;
 module.exports = app;
