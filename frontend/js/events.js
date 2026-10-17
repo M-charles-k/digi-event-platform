@@ -1,164 +1,94 @@
-// Load events when page loads
-document.addEventListener('DOMContentLoaded', loadEvents);
+// ======================================
+// Event Next Door - Events List Script
+// ======================================
+
+let allEvents = [];
+
+document.addEventListener("DOMContentLoaded", () => {
+    loadEvents();
+
+    const searchInput = document.getElementById("searchInput");
+    if (searchInput) {
+        searchInput.addEventListener("input", handleSearch);
+    }
+});
 
 async function loadEvents() {
-    try {
-        showLoading(true);
+    const container = document.getElementById("eventsContainer");
+    if (!container) return;
 
-        const result = await getAllEvents();
+    container.innerHTML = `<p class="events-status">Loading events...</p>`;
 
-        if (result.success && result.events) {
-            displayEvents(result.events);
-            generateCategoryNavigation(result.events);
-        } else {
-            showAlert('Failed to load events', 'error');
-        }
+    const response = await EventsAPI.getAllEvents();
 
-    } catch (error) {
-        showAlert(error.message, 'error');
-    } finally {
-        showLoading(false);
+    if (!response.success) {
+        container.innerHTML = `<p class="events-status events-error">${response.message || "Could not load events."}</p>`;
+        return;
     }
+
+    allEvents = response.events || [];
+    renderEvents(allEvents);
 }
 
-function displayEvents(events) {
+function renderEvents(events) {
+    const container = document.getElementById("eventsContainer");
+    if (!container) return;
 
-    const eventsContainer = document.getElementById('eventsContainer');
-
-    if (!eventsContainer) return;
-
-    eventsContainer.innerHTML = '';
-
-    // Group events by category
-    const groupedEvents = {};
-
-    events.forEach(event => {
-
-        const category = event.category || 'Other';
-
-        if (!groupedEvents[category]) {
-            groupedEvents[category] = [];
-        }
-
-        groupedEvents[category].push(event);
-    });
-
-    // Create sections
-    Object.entries(groupedEvents).forEach(([category, categoryEvents]) => {
-
-        const categoryId = category
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, '-');
-
-        const section = document.createElement('section');
-        section.className = 'event-section';
-        section.id = categoryId;
-
-        section.innerHTML = `
-            <h2 class="category-title">${category}</h2>
-        `;
-
-        const grid = document.createElement('div');
-        grid.className = 'event-grid';
-
-        categoryEvents.forEach(event => {
-
-            const card = document.createElement('a');
-
-            card.href = `content.html?eventId=${event._id}`;
-            card.className = 'event-card';
-
-            card.innerHTML = `
-                <div class="event-image">
-                    <img 
-                        src="${event.image}" 
-                        alt="${event.title}"
-                        loading="lazy"
-                    >
-                </div>
-
-                <div class="event-info">
-                    <h3>${event.title}</h3>
-
-                    <p>
-                        ${event.location || ''}
-                    </p>
-
-                    <span class="view-event-btn">
-                        View Event
-                    </span>
-                </div>
-            `;
-
-            grid.appendChild(card);
-        });
-
-        section.appendChild(grid);
-        eventsContainer.appendChild(section);
-    });
-}
-
-function generateCategoryNavigation(events) {
-
-    const nav = document.querySelector('.link');
-
-    if (!nav) return;
-
-    const bookingLink = nav.querySelector('a[href="my-bookings.html"]');
-
-    nav.innerHTML = '';
-
-    const categories = [...new Set(
-        events.map(event => event.category || 'Other')
-    )];
-
-    categories.forEach(category => {
-
-        const categoryId = category
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, '-');
-
-        const link = document.createElement('a');
-
-        link.href = `#${categoryId}`;
-        link.textContent = category;
-
-        nav.appendChild(link);
-    });
-
-    if (bookingLink) {
-        nav.appendChild(bookingLink);
+    if (events.length === 0) {
+        container.innerHTML = `<p class="events-status">No events found.</p>`;
+        return;
     }
+
+    container.innerHTML = `<div class="event-grid">${events.map(buildEventCard).join("")}</div>`;
 }
 
-// Search functionality
-const searchInput = document.getElementById('searchInput');
+function buildEventCard(event) {
+    const imageUrl = event.image || "https://placehold.co/600x400?text=Event";
+    const dateLabel = formatDate(event.date);
 
-if (searchInput) {
+    return `
+        <a href="event_details.html?id=${event.id}" class="event-card">
+            <div class="event-image">
+                <img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(event.title)}">
+            </div>
+            <div class="event-info">
+                <h3>${escapeHtml(event.title)}</h3>
+                <p class="event-meta">${dateLabel}</p>
+            </div>
+        </a>
+    `;
+}
 
-    searchInput.addEventListener('input', async (e) => {
-
-        const search = e.target.value;
-
-        try {
-
-            showLoading(true);
-
-            const result = await getAllEvents('', search);
-
-            if (result.success && result.events) {
-
-                displayEvents(result.events);
-                generateCategoryNavigation(result.events);
-            }
-
-        } catch (error) {
-
-            showAlert(error.message, 'error');
-
-        } finally {
-
-            showLoading(false);
-        }
+function formatDate(dateString) {
+    if (!dateString) return "Date TBA";
+    const d = new Date(dateString);
+    if (Number.isNaN(d.getTime())) return dateString;
+    return d.toLocaleDateString(undefined, {
+        weekday: "short",
+        year: "numeric",
+        month: "short",
+        day: "numeric"
     });
+}
+
+// Basic HTML escaping so event data can never break card markup or inject script content
+function escapeHtml(str) {
+    const div = document.createElement("div");
+    div.textContent = String(str);
+    return div.innerHTML;
+}
+
+function handleSearch(event) {
+    const term = event.target.value.trim().toLowerCase();
+
+    if (term === "") {
+        renderEvents(allEvents);
+        return;
+    }
+
+    const filtered = allEvents.filter((e) =>
+        (e.title || "").toLowerCase().includes(term)
+    );
+
+    renderEvents(filtered);
 }

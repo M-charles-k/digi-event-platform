@@ -22,6 +22,9 @@ router.post('/register', async (req, res) => {
   }
 
   try {
+    // Supabase Auth handles password hashing, duplicate-email checks,
+    // and JWT issuance for us. fullName/phone are stored as user metadata
+    // since we're not keeping a separate profiles table right now.
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
@@ -45,6 +48,8 @@ router.post('/register', async (req, res) => {
         email: data.user.email,
         phone: data.user.user_metadata.phone
       },
+      // May be null if your Supabase project requires email confirmation
+      // before a session is issued — see note below in the chat response.
       token: data.session ? data.session.access_token : null
     });
 
@@ -71,6 +76,9 @@ router.post('/login', async (req, res) => {
     });
 
     if (error) {
+      // Give a specific, actionable message when the account exists but
+      // hasn't been confirmed yet — everything else stays generic so we
+      // don't reveal whether an email is registered.
       if (error.message.toLowerCase().includes('email not confirmed')) {
         return res.status(401).json({
           success: false,

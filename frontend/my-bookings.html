@@ -2,7 +2,6 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Bookings - Event Next Door</title>
     <link rel="stylesheet" href="css/content.css">
@@ -28,10 +27,28 @@
             margin: 8px 0;
             text-align: left;
         }
+        .booking-cancel-btn {
+            margin-top: 10px;
+            padding: 8px 14px;
+            background: #ff6b6b;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .booking-status-cancelled {
+            color: #ff8a8a;
+        }
     </style>
 </head>
 <body>
     <header>
+        <button class="nav-toggle" onclick="this.nextElementSibling.classList.toggle('open')" aria-label="Menu">
+  <span></span><span></span><span></span>
+</button>
+<div class="nav-links">
+  <!-- your nav links here -->
+</div>
         <nav style="background-color: rgba(17, 6, 6, 0.96); padding: 15px; display: flex; justify-content: space-between;">
             <a href="event_list.html" style="color: rgb(246, 242, 242); text-decoration: none; font-weight: bold;">← Back to Events</a>
             <button onclick="handleLogout()" style="padding: 8px 15px; background: #ff6b6b; color: white; border: none; border-radius: 4px; cursor: pointer;">Logout</button>
@@ -43,17 +60,14 @@
         <div id="bookingsContainer"></div>
     </div>
 
-      <footer>
-   
+    <footer>
         <div class="footer-content">
-        <h3>Event Next Door</h3>
-
-        <p>Email: info@eventnextdoor.com</p>
-
-        <p>Phone: +254 741 938 327</p>
-
-        <p>&copy; 2026 Event Next Door. All rights reserved.</p>
-    </div>
+            <h3>Event Next Door</h3>
+            <p>Email: info@eventnextdoor.com</p>
+            <p>Phone: +254 741 938 327</p>
+            <p>&copy; 2026 Event Next Door. All rights reserved.</p>
+        </div>
+    </footer>
 
     <script src="js/api.js"></script>
     <script src="js/auth.js"></script>

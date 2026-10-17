@@ -1,94 +1,115 @@
-/**
- * Register Page Script
- */
+// ======================================
+// Event Next Door - Register Page Script
+// ======================================
 
-document.addEventListener('DOMContentLoaded', () => {
-  const registerForm = document.getElementById('registerForm');
-  
-  if (!registerForm) return;
+document.addEventListener("DOMContentLoaded", () => {
 
-  // Redirect if already logged in
-  if (APIUtils.isAuthenticated()) {
-    window.location.href = 'event_list.html';
-    return;
-  }
+    const registerForm = document.getElementById("registerForm");
 
-  registerForm.addEventListener('submit', handleRegisterSubmit);
+    if (!registerForm) {
+        return;
+    }
+
+    registerForm.addEventListener("submit", handleRegisterSubmit);
+
 });
 
-/**
- * Handle registration form submission
- */
 async function handleRegisterSubmit(event) {
-  event.preventDefault();
 
-  const form = event.target;
-  const formData = new FormData(form);
-  const formErrorEl = document.getElementById('formError');
-  const submitButton = form.querySelector('button[type="submit"]');
+    event.preventDefault();
 
-  // Clear previous errors
-  formErrorEl.textContent = '';
-  form.querySelectorAll('.error-message').forEach(el => {
-    el.textContent = '';
-  });
+    const formError = document.getElementById("formError");
 
-  // Get form values
-  const firstName = formData.get('firstName')?.trim();
-  const lastName = formData.get('lastName')?.trim();
-  const email = formData.get('email')?.trim();
-  const phone = formData.get('phone')?.trim();
-  const password = formData.get('password');
-  const passwordConfirm = formData.get('passwordConfirm');
+    if (formError) {
+        formError.textContent = "";
+    }
 
-  // Validate inputs
-  const errors = {};
-  if (!firstName) {
-    errors.firstName = 'First name is required';
-  }
-  if (!lastName) {
-    errors.lastName = 'Last name is required';
-  }
-  if (!validateEmail(email)) {
-    errors.email = 'Please enter a valid email';
-  }
-  if (!phone) {
-    errors.phone = 'Phone number is required';
-  }
-  if (!validatePassword(password)) {
-    errors.password = 'Password must be at least 6 characters';
-  }
-  if (password !== passwordConfirm) {
-    errors.passwordConfirm = 'Passwords do not match';
-  }
+    // Get values from form
 
-  if (Object.keys(errors).length > 0) {
-    displayFormErrors(errors, form);
-    return;
-  }
+    const firstName =
+        document.getElementById("firstName").value.trim();
 
-  // Disable button during submission
-  submitButton.disabled = true;
-  submitButton.textContent = 'Creating Account...';
+    const lastName =
+        document.getElementById("lastName").value.trim();
 
-  try {
-    const response = await AuthAPI.register(
-      email,
-      password,
-      firstName,
-      lastName,
-      phone
-    );
-    
-    showNotification('Registration successful! Please check your email to verify your account.', 'success');
-    setTimeout(() => {
-      window.location.href = 'login.html';
-    }, 2000);
-  } catch (error) {
-    formErrorEl.textContent = error.message || 'Registration failed. Please try again.';
-    showNotification(error.message, 'error');
-  } finally {
-    submitButton.disabled = false;
-    submitButton.textContent = 'Register';
-  }
+    const email =
+        document.getElementById("email").value.trim();
+
+    const phone =
+        document.getElementById("phone").value.trim();
+
+    const password =
+        document.getElementById("password").value;
+
+    // FIX: passwordConfirm was referenced before but never read from the DOM,
+    // causing a ReferenceError that silently killed the whole submit handler.
+    const passwordConfirm =
+        document.getElementById("passwordConfirm").value;
+
+    // Validation
+    // FIX: removed the stray `|| ""` that did nothing, and added a clean check
+    if (
+        firstName === "" ||
+        lastName === "" ||
+        email === "" ||
+        phone === "" ||
+        password === "" ||
+        passwordConfirm === ""
+    ) {
+
+        if (formError) {
+            formError.textContent = "Please fill in all fields.";
+        }
+
+        return;
+
+    }
+
+    if (password !== passwordConfirm) {
+
+        if (formError) {
+            formError.textContent = "Passwords do not match.";
+        }
+
+        return;
+
+    }
+
+    const fullName = firstName + " " + lastName;
+
+    try {
+
+        // FIX: now passes phone, matching AuthAPI.register's real signature
+        const response = await AuthAPI.register(
+            fullName,
+            email,
+            phone,
+            password
+        );
+
+        if (!response.success) {
+
+            if (formError) {
+                formError.textContent =
+                    response.message || "Registration failed.";
+            }
+
+            return;
+        }
+
+        alert("Registration successful!");
+
+        window.location.href = "login.html";
+
+    } catch (error) {
+
+        if (formError) {
+
+            formError.textContent =
+                error.message || "Registration failed.";
+
+        }
+
+    }
+
 }

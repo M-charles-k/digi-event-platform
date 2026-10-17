@@ -59,6 +59,8 @@ router.get('/:id', async (req, res) => {
           id: t.id,
           name: t.name,
           price: t.price,
+          // Don't expose internal booking counts to the client —
+          // just whether seats remain and how many.
           available: t.quantity_available - t.quantity_booked
         }))
       }

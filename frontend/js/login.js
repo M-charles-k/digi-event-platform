@@ -1,66 +1,73 @@
-/**
- * Login Page Script
- */
+// ======================================
+// Event Next Door - Login Script
+// ======================================
 
-document.addEventListener('DOMContentLoaded', () => {
-  const loginForm = document.getElementById('loginForm');
-  
-  if (!loginForm) return;
+document.addEventListener("DOMContentLoaded", () => {
 
-  // Redirect if already logged in
-  if (APIUtils.isAuthenticated()) {
-    window.location.href = 'event_list.html';
-    return;
-  }
+    const loginForm = document.getElementById("loginForm");
 
-  loginForm.addEventListener('submit', handleLoginSubmit);
+    if (!loginForm) {
+        return;
+    }
+
+    loginForm.addEventListener("submit", handleLoginSubmit);
+
 });
 
-/**
- * Handle login form submission
- */
 async function handleLoginSubmit(event) {
-  event.preventDefault();
 
-  const form = event.target;
-  const email = document.getElementById('loginEmail').value.trim();
-  const password = document.getElementById('loginPassword').value;
-  const formErrorEl = document.getElementById('formError');
-  const submitButton = form.querySelector('button[type="submit"]');
+    event.preventDefault();
 
-  // Clear previous errors
-  formErrorEl.textContent = '';
+    const formError = document.getElementById("formError");
 
-  // Validate inputs
-  const errors = {};
-  if (!validateEmail(email)) {
-    errors.email = 'Please enter a valid email';
-  }
-  if (!validatePassword(password)) {
-    errors.password = 'Password must be at least 6 characters';
-  }
+    if (formError) {
+        formError.textContent = "";
+    }
 
-  if (Object.keys(errors).length > 0) {
-    displayFormErrors(errors, form);
-    return;
-  }
+    const email =
+        document.getElementById("loginEmail").value.trim();
 
-  // Disable button during submission
-  submitButton.disabled = true;
-  submitButton.textContent = 'Logging in...';
+    const password =
+        document.getElementById("loginPassword").value;
 
-  try {
-    const response = await AuthAPI.login(email, password);
-    
-    showNotification('Login successful! Redirecting...', 'success');
-    setTimeout(() => {
-      window.location.href = 'event_list.html';
-    }, 1500);
-  } catch (error) {
-    formErrorEl.textContent = error.message || 'Login failed. Please try again.';
-    showNotification(error.message, 'error');
-  } finally {
-    submitButton.disabled = false;
-    submitButton.textContent = 'Login';
-  }
+    if (email === "" || password === "") {
+
+        if (formError) {
+            formError.textContent =
+                "Please enter your email and password.";
+        }
+
+        return;
+    }
+
+    try {
+
+        const response = await AuthAPI.login(
+            email,
+            password
+        );
+
+        if (!response.success) {
+
+            if (formError) {
+                formError.textContent =
+                    response.message || "Login failed.";
+            }
+
+            return;
+        }
+
+        alert("Login successful!");
+
+        window.location.href = "event_list.html";
+
+    } catch (error) {
+
+        if (formError) {
+            formError.textContent =
+                error.message || "Login failed.";
+        }
+
+    }
+
 }

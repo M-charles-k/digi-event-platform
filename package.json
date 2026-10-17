@@ -5,6 +5,8 @@
   "main": "backend/scripts/server.js",
   "scripts": {
     "start": "node backend/scripts/server.js",
+
+  "scripts": {
     "dev": "nodemon backend/scripts/server.js",
     "build": "echo 'No build step needed for Node.js'"
   },

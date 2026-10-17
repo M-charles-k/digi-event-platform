@@ -1,122 +1,284 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
+
     <meta charset="UTF-8">
-     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>Register - Event Next Door</title>
+
     <link rel="stylesheet" href="css/content.css">
+
     <style>
-        .auth-container {
-            max-width: 400px;
-            margin: 50px auto;
-            padding: 30px;
-            background: rgba(255, 255, 255, 0.1);
-            border-radius: 8px;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-        
+
+        body{
+
+            font-family: Arial, sans-serif;
+
+            margin:0;
+
+            padding:0;
+
         }
-        .form-group {
-            margin: 15px 0;
-             margin: 15px 0;
-             text-align: center;
-            margin: 0 auto;
-            display: block;
+
+        .auth-container{
+
+            width:400px;
+
+            max-width:90%;
+
+            margin:50px auto;
+
+            background:white;
+
+            padding:30px;
+
+            border-radius:8px;
+
+            box-shadow:0 0 10px rgba(0,0,0,.2);
+
         }
-        .form-group label {
-            display: block;
-            margin-bottom: 5px;
-            color: rgb(246, 242, 242);
-            font-weight: bold;
+
+        h2{
+
+            text-align:center;
+
+            margin-bottom:25px;
+
         }
-        .form-group input {
-            width: 100%;
-            padding: 10px;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-            box-sizing: border-box;
+
+        .form-group{
+
+            margin-bottom:15px;
+
         }
-        .form-group input:focus {
-            outline: none;
-            border-color: #ff9800;
+
+        label{
+
+            display:block;
+
+            margin-bottom:5px;
+
+            font-weight:bold;
+
         }
-        button {
-            align-items:ceneter;
-            padding: 10px;
-            background-color: #ff9800;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            font-weight: bold;
-            font-size: 16px;
-            width: 40%;
-            margin: 10px;
+
+        input{
+
+            width:100%;
+
+            padding:10px;
+
+            box-sizing:border-box;
+
         }
-        button:hover {
-            background-color: #e68900;
+
+        button{
+
+            width:100%;
+
+            padding:12px;
+
+            background:#ff9800;
+
+            color:white;
+
+            border:none;
+
+            cursor:pointer;
+
+            font-size:16px;
+
         }
-        .auth-link {
-            text-align: center;
-            margin-top: 15px;
-            color: rgb(246, 242, 242);
+
+        button:hover{
+
+            background:#e68900;
+
         }
-        .auth-link a {
-            color: #ff9800;
-            text-decoration: none;
+
+        #formError{
+
+            color:red;
+
+            text-align:center;
+
+            margin-bottom:15px;
+
+            font-weight:bold;
+
         }
+
+        .auth-link{
+
+            margin-top:20px;
+
+            text-align:center;
+
+        }
+
+        .auth-link a{
+
+            text-decoration:none;
+
+            color:#ff9800;
+
+        }
+
     </style>
+
 </head>
+
 <body>
-    <nav style="background-color: rgba(17, 6, 6, 0.96); padding: 15px; text-align: center;">
-        <a href="index.html" style="color: rgb(246, 242, 242); text-decoration: none; font-weight: bold;">← Back to Home</a>
-    </nav>
+    <button class="nav-toggle" onclick="this.nextElementSibling.classList.toggle('open')" aria-label="Menu">
+  <span></span><span></span><span></span>
+</button>
+<div class="nav-links">
+  <!-- your nav links here -->
+</div>
 
-    <div class="auth-container">
-        <h2 style="text-align: center; color: rgb(246, 242, 242); font-size: 50px;">Create Account</h2>
+<nav style="background:#222;padding:15px;text-align:center;">
 
-        <form id="registerForm">
-            <div class="form-group">
-                <label for="regFullName">Full Name:</label>
-                <input type="text" id="regFullName" required>
-            </div>
-            <div class="form-group">
-                <label for="regEmail">Email:</label>
-                <input type="email" id="regEmail" required>
-            </div>
-            <div class="form-group">
-                <label for="regPhone">Phone Number:</label>
-                <input type="tel" id="regPhone" required>
-            </div>
-            <div class="form-group">
-                <label for="regPassword">Password:</label>
-                <input type="password" id="regPassword" required>
-            </div>
-            <div class="form-group">
-                <label for="regPasswordConfirm">Confirm Password:</label>
-                <input type="password" id="regPasswordConfirm" required>
-            </div>
-            <button type="submit">Register</button>
-        </form>
+<a href="index.html" style="color:white;text-decoration:none;">
 
-        <div class="auth-link">
-            <p>Already have an account? <a href="login.html">Login here</a></p>
-        </div>
-    </div>
+← Back To Home
 
-      <footer>
-   
-        <div class="footer-content">
-        <h3>Event Next Door</h3>
+</a>
 
-        <p>Email: info@eventnextdoor.com</p>
+</nav>
 
-        <p>Phone: +254 741 938 327</p>
+<div class="auth-container">
 
-        <p>&copy; 2026 Event Next Door. All rights reserved.</p>
-        <footer/>
-    </div>
-    <script src="js/api.js"></script>
-    <script src="js/auth.js"></script>
+<h2>Create Account</h2>
+
+<div id="formError"></div>
+
+<form id="registerForm">
+
+<div class="form-group">
+
+<label for="firstName">
+
+First Name
+
+</label>
+
+<input
+type="text"
+id="firstName"
+name="firstName"
+required>
+
+</div>
+
+<div class="form-group">
+
+<label for="lastName">
+
+Last Name
+
+</label>
+
+<input
+type="text"
+id="lastName"
+name="lastName"
+required>
+
+</div>
+
+<div class="form-group">
+
+<label for="email">
+
+Email
+
+</label>
+
+<input
+type="email"
+id="email"
+name="email"
+required>
+
+</div>
+
+<div class="form-group">
+
+<label for="phone">
+
+Phone Number
+
+</label>
+
+<input
+type="tel"
+id="phone"
+name="phone"
+required>
+
+</div>
+
+<div class="form-group">
+
+<label for="password">
+
+Password
+
+</label>
+
+<input
+type="password"
+id="password"
+name="password"
+required>
+
+</div>
+
+<div class="form-group">
+
+<label for="passwordConfirm">
+
+Confirm Password
+
+</label>
+
+<input
+type="password"
+id="passwordConfirm"
+name="passwordConfirm"
+required>
+
+</div>
+
+<button type="submit">
+
+Register
+
+</button>
+
+</form>
+
+<div class="auth-link">
+
+Already have an account?
+
+<a href="login.html">
+
+Login Here
+
+</a>
+
+</div>
+
+</div>
+
+<script src="js/api.js"></script>
+
+<script src="js/register.js"></script>
+
 </body>
+
 </html>

@@ -1,75 +1,194 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
+
     <meta charset="UTF-8">
-     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LogIn - Event Next Door</title>
+
+    <title>Login - Event Next Door</title>
+
     <link rel="stylesheet" href="css/content.css">
-  
+
+    <style>
+
+        body{
+            font-family:Arial,sans-serif;
+            margin:0;
+            padding:0;
+        }
+
+        .auth-container{
+
+            width:400px;
+            max-width:90%;
+            margin:50px auto;
+            background:white;
+            padding:30px;
+            border-radius:8px;
+            box-shadow:0 0 10px rgba(0,0,0,.2);
+
+        }
+
+        h2{
+
+            text-align:center;
+            margin-bottom:25px;
+
+        }
+
+        .form-group{
+
+            margin-bottom:15px;
+
+        }
+
+        label{
+
+            display:block;
+            margin-bottom:5px;
+            font-weight:bold;
+
+        }
+
+        input{
+
+            width:100%;
+            padding:10px;
+            box-sizing:border-box;
+
+        }
+
+        button{
+
+            width:100%;
+            padding:12px;
+            background:#ff9800;
+            color:white;
+            border:none;
+            cursor:pointer;
+            font-size:16px;
+
+        }
+
+        button:hover{
+
+            background:#e68900;
+
+        }
+
+        #formError{
+
+            color:red;
+            text-align:center;
+            margin-bottom:15px;
+            font-weight:bold;
+
+        }
+
+        .auth-link{
+
+            margin-top:20px;
+            text-align:center;
+
+        }
+
+        .auth-link a{
+
+            color:#ff9800;
+            text-decoration:none;
+
+        }
+
+    </style>
+
 </head>
+
 <body>
-    <nav style="background-color: rgba(17, 6, 6, 0.96); padding: 15px; text-align: center;">
-        <a href="index.html" style="color: rgb(246, 242, 242); text-decoration: none; font-weight: bold;">← Back to Home</a>
-    </nav>
+    <button class="nav-toggle" onclick="this.nextElementSibling.classList.toggle('open')" aria-label="Menu">
+  <span></span><span></span><span></span>
+</button>
+<div class="nav-links">
+  <!-- your nav links here -->
+</div>
 
-    <div class="auth-container">
-        <h2 id="formTitle" style="text-align: center; color: rgb(246, 242, 242); margin-bottom: 50px;">Log In</h2>
+<nav style="background:#222;padding:15px;text-align:center;">
 
-        <form id="log InForm">
-            <div class="form-group">
-                <label for="loginEmail">Email:</label>
-                <input type="email" id="loginEmail" required>
-            </div>
-            <div class="form-group">
-                <label for="loginPassword">Password:</label>
-                <input type="password" id="loginPassword" required>
-            </div>
-            <button type="submit">Login</button>
-        </form>
+<a href="index.html" style="color:white;text-decoration:none;">
 
-        <form id="registerForm" style="display: none;">
-            <div class="form-group">
-                <label for="regFullName">Full Name:</label>
-                <input type="text" id="regFullName" required>
-            </div>
-            <div class="form-group">
-                <label for="regEmail">Email:</label>
-                <input type="email" id="regEmail" required>
-            </div>
-            <div class="form-group">
-                <label for="regPhone">Phone Number:</label>
-                <input type="tel" id="regPhone" required>
-            </div>
-            <div class="form-group">
-                <label for="regPassword">Password:</label>
-                <input type="password" id="regPassword" required>
-            </div>
-            <div class="form-group">
-                <label for="regPasswordConfirm">Confirm Password:</label>
-                <input type="password" id="regPasswordConfirm" required>
-            </div>
-            <button type="submit">Register</button>
-        </form>
+← Back To Home
 
-        <div class="auth-link">
-            <p id="switchText">Don't have an account? <a href="#" onclick="showRegisterForm(register.html)">Register here</a></p>
-        </div>
-    </div>
+</a>
 
-       <footer>
-   
-        <div class="footer-content">
-        <h3>Event Next Door</h3>
+</nav>
 
-        <p>Email: info@eventnextdoor.com</p>
+<div class="auth-container">
 
-        <p>Phone: +254 741 938 327</p>
+<h2>Login</h2>
 
-        <p>&copy; 2026 Event Next Door. All rights reserved.</p>
-    </div>
+<div id="formError"></div>
 
-    <script src="js/api.js"></script>
-    <script src="js/auth.js"></script>
+<form id="loginForm">
+
+<div class="form-group">
+
+<label for="loginEmail">
+
+Email
+
+</label>
+
+<input
+type="email"
+id="loginEmail"
+name="email"
+required>
+
+</div>
+
+<div class="form-group">
+
+<label for="loginPassword">
+
+Password
+
+</label>
+
+<input
+type="password"
+id="loginPassword"
+name="password"
+required>
+
+</div>
+
+<button type="submit">
+
+Login
+
+</button>
+
+</form>
+
+<div class="auth-link">
+
+Don't have an account?
+
+<a href="register.html">
+
+Register Here
+
+</a>
+
+</div>
+
+</div>
+
+<script src="js/api.js"></script>
+
+<script src="js/login.js"></script>
+
 </body>
+
 </html>

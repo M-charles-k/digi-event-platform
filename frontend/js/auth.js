@@ -1,75 +1,14 @@
-// Show/Hide Auth Forms
-const showRegisterForm = () => {
-  document.getElementById('loginForm').style.display = 'none';
-  document.getElementById('registerForm').style.display = 'block';
-  document.getElementById('formTitle').textContent = 'Create Account';
-};
-
-const showLoginForm = () => {
-  document.getElementById('registerForm').style.display = 'none';
-  document.getElementById('loginForm').style.display = 'block';
-  document.getElementById('formTitle').textContent = 'Login';
-};
-
-// Handle Registration
-document.getElementById('registerForm')?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const fullName = document.getElementById('regFullName').value;
-  const email = document.getElementById('regEmail').value;
-  const phone = document.getElementById('regPhone').value;
-  const password = document.getElementById('regPassword').value;
-  const passwordConfirm = document.getElementById('regPasswordConfirm').value;
-
-  if (password !== passwordConfirm) {
-    showAlert('Passwords do not match', 'error');
-    return;
-  }
-
-  try {
-    showLoading(true);
-    const result = await registerUser(fullName, email, phone, password, passwordConfirm);
-    if (result.success) {
-      showAlert('Registration successful! Redirecting...', 'success');
-      setTimeout(() => {
-        window.location.href = 'event_list.html';
-      }, 1500);
-    } else {
-      showAlert(result.message, 'error');
-    }
-  } catch (error) {
-    showAlert(error.message, 'error');
-  } finally {
-    showLoading(false);
-  }
-});
-
-// Handle Login
-document.getElementById('loginForm')?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const email = document.getElementById('loginEmail').value;
-  const password = document.getElementById('loginPassword').value;
-
-  try {
-    showLoading(true);
-    const result = await loginUser(email, password);
-    if (result.success) {
-      showAlert('Login successful! Redirecting...', 'success');
-      setTimeout(() => {
-        window.location.href = 'event_list.html';
-      }, 1500);
-    } else {
-      showAlert(result.message, 'error');
-    }
-  } catch (error) {
-    showAlert(error.message, 'error');
-  } finally {
-    showLoading(false);
-  }
-});
+// ======================================
+// Event Next Door - Shared Auth UI Script
+// (used on pages like event_list.html that show
+// a logged-in user's name + logout button in the nav)
+// ======================================
 
 // Handle Logout
 const handleLogout = () => {
-  logoutUser();
+  // FIX: was calling logoutUser() — a global function that doesn't exist.
+  // api.js defines this as AuthAPI.logout().
+  AuthAPI.logout();
   showAlert('Logged out successfully', 'success');
   setTimeout(() => {
     window.location.href = 'index.html';
@@ -123,15 +62,23 @@ const showLoading = (show) => {
 };
 
 // Check if user is logged in
-if (isAuthenticated()) {
-  const user = getCurrentUser();
-  if (user) {
-    const userNav = document.getElementById('userNav');
-    if (userNav) {
-      userNav.innerHTML = `
-        <span>Welcome, ${user.fullName}!</span>
-        <button onclick="handleLogout()" style="margin-left: 10px; padding: 8px 15px; background: #ff6b6b; color: white; border: none; border-radius: 4px; cursor: pointer;">Logout</button>
-      `;
+// FIX: previously called bare isAuthenticated()/getCurrentUser() at the top
+// level of the script, which run before AuthAPI even exists if script
+// ordering changes, and which don't exist as globals at all — they're
+// AuthAPI.isAuthenticated() / AuthAPI.getCurrentUser(). Wrapped in
+// DOMContentLoaded so it reliably runs after api.js has loaded and the
+// userNav element exists in the DOM.
+document.addEventListener('DOMContentLoaded', () => {
+  if (AuthAPI.isAuthenticated()) {
+    const user = AuthAPI.getCurrentUser();
+    if (user) {
+      const userNav = document.getElementById('userNav');
+      if (userNav) {
+        userNav.innerHTML = `
+          <span>Welcome, ${user.fullName}!</span>
+          <button onclick="handleLogout()" style="margin-left: 10px; padding: 8px 15px; background: #ff6b6b; color: white; border: none; border-radius: 4px; cursor: pointer;">Logout</button>
+        `;
+      }
     }
   }
-}
+});

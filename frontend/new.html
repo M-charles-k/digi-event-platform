@@ -2,29 +2,39 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Tired of sitting indoors? worry no more cause event next door got you🎆">
     <title>Event Next Door - Home</title>
-    <link rel="stylesheet" href="next-door.css">
+    <link rel="stylesheet" href="css/next-door.css">
 </head>
 <body>
-    <nav style="background-color: rgba(17, 6, 6, 0.96); padding: 15px; display: flex; justify-content: space-between; align-items: center;">
-        <div style="color: rgb(246, 242, 242); font-weight: bold; font-size: 18px;">Event Next Door</div>
-        <div id="userNav" style="color: rgb(246, 242, 242);">
-            <a href="event_list.html" style="color: rgb(246, 242, 242); text-decoration: none; margin-right: 15px; font-weight: bold;">Browse Events</a>
-            <a href="login.html" style="color: rgb(246, 242, 242); text-decoration: none; margin-right: 15px; font-weight: bold;">Login</a>
-            <a href="register.html" style="color: rgb(246, 242, 242); text-decoration: none; font-weight: bold;">Register</a>
+    <button class="nav-toggle" onclick="this.nextElementSibling.classList.toggle('open')" aria-label="Menu">
+        <span></span><span></span><span></span>
+    </button>
+    <div class="nav-links"></div>
+    
+    <nav>
+        <div>Event Next Door</div>
+        <div id="userNav">
+            <a href="event_list.html" class="nav-link">Browse Events</a>
+            <a href="login.html" class="nav-link">Login</a>
+            <a href="register.html" class="nav-link">Register</a>
         </div>
     </nav>
 
     <div class="bag">
-        <div class="left"></div>
-        <div class="right">
-            <h1 class="new2">EVENT <br> NEXT <br> DOOR</h1>
-            <p class="line2">Discover a world of excitement and connection with our diverse range of events.</p>
-            <button style="background-color: #ff9800; color: black; padding: 12px 30px; border: none; border-radius: 8px; cursor: pointer; font-size: 16px; font-weight: bold;"><a href="event_list.html" style="text-decoration: none; color: black;">Explore Events</a></button>
-            <h2>We believe there is an event for Everyone.</h2>
-            <p class="line">Don't miss out the next event.</p>
-        </div>
+        <section class="hero">
+            <div class="hero-left">
+                <img src="./image/frontphase.png" alt="Event crowd">
+            </div>
+            <div class="hero-right">
+                <h1>EVENT<br>NEXT<br>DOOR</h1>
+                <p>Discover a world of excitement and connection with our diverse range of events.</p>
+                <button class="cta"><a href="event_list.html">Explore Events</a></button>
+                <h2>We believe there is an event for Everyone.</h2>
+                <p class="line">Don't miss out the next event.</p>
+            </div>
+        </section>
     </div>
 
     <footer>
