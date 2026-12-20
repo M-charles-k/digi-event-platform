@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" data-theme="zerog">
+<head>
+    <!--PARTIAL:head-->
+    <title>Your events | digi</title>
+    <meta name="description" content="Tickets sold, income and the door for the events you organize.">
+    <meta name="robots" content="noindex">
+    <link rel="stylesheet" href="/css/organizer.css">
+</head>
+<body>
+<!--PARTIAL:header-->
+<main id="main" class="page" data-atmos="soft">
+  <div class="container">
+    <div class="page-head page-head--row">
+      <div>
+        <h1>Your events.</h1>
+        <p>Tickets, income and the door, all in one place.</p>
+      </div>
+      <div class="page-head__actions">
+        <a class="btn btn--primary" data-magnet href="/organize/new"><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#plus"/></svg> Create an event</a>
+      </div>
+    </div>
+
+    <div id="host-page"></div>
+
+    <div id="alert" role="alert"></div>
+
+    <dl class="kpis" id="kpis" aria-label="Totals across all your events"></dl>
+
+    <section class="panel" aria-labelledby="sales-h">
+      <div class="panel__head">
+        <h2 id="sales-h">Tickets sold, last 14 days</h2>
+        <p id="sales-sum"></p>
+      </div>
+      <div id="chart"><div class="skeleton" aria-hidden="true"></div></div>
+    </section>
+
+    <div id="hosted" aria-live="polite">
+      <div class="skeleton" aria-hidden="true"></div>
+    </div>
+  </div>
+</main>
+<!--PARTIAL:footer-->
+<script type="module" src="/js/pages/organize.js"></script>
+</body>
+</html>

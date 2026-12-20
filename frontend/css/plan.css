@@ -1,0 +1,45 @@
+/* Plan my week. Only loaded by plan.html; every class starts with plan so nothing here can clash. */
+.plan__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); margin-bottom: var(--space-4); }
+.plan__nav { display: flex; align-items: center; gap: var(--space-2); }
+.plan__label { margin: 0 var(--space-2); font-size: 1.15rem; display: grid; line-height: 1.2; }
+.plan__label small { font-family: var(--font-body); font-weight: 500; font-size: 0.82rem; color: var(--text-muted); }
+.plan__summary { margin: 0 0 var(--space-4); color: var(--text-muted); }
+.plan__jump { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-4); }
+.plan__jump p { margin: 0; }
+.plan__clash {
+  display: flex; gap: var(--space-3); align-items: flex-start; margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4);
+  border: var(--border-w) solid var(--danger); border-radius: var(--radius-card); background: var(--danger-bg); color: var(--text);
+}
+.plan__clash .i { flex: none; margin-top: 0.15rem; color: var(--danger); }
+.plan__clash ul { margin: 0.3rem 0 0; padding-left: 1.1rem; }
+
+.plan__days { display: grid; gap: var(--space-3); grid-template-columns: 1fr; }
+@media (min-width: 700px) { .plan__days { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .plan__days { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-2); } }
+
+.plan-day { display: grid; align-content: start; gap: var(--space-2); padding: var(--space-3); border: var(--border-w) solid var(--border); border-radius: var(--radius-card); background: var(--bg-raised); }
+.plan-day.is-today { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.plan-day.is-empty { background: transparent; border-style: dashed; }
+.plan-day__head { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; font-size: 1rem; }
+.plan-day__name { color: var(--text-muted); font-family: var(--font-body); font-weight: 700; }
+.plan-day__num { font-size: 1.35rem; }
+.plan-day__today { margin-left: auto; padding: 0.1rem 0.5rem; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-family: var(--font-body); font-size: 0.82rem; font-weight: 800; }
+.plan-day__none { margin: 0; font-size: 0.88rem; color: var(--text-muted); }
+.plan-day__list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+
+.plan-item { display: grid; gap: 0.3rem; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-ctl); background: var(--bg); }
+.plan-item.has-clash { border-color: var(--danger); }
+.plan-item p { margin: 0; }
+.plan-item__time, .plan-item__place { display: flex; align-items: flex-start; gap: 0.35rem; font-size: 0.85rem; color: var(--text-muted); }
+.plan-item__time .i, .plan-item__place .i { flex: none; width: 0.95rem; height: 0.95rem; margin-top: 0.15rem; }
+.plan-item__title { margin: 0; font-size: 1rem; line-height: 1.25; overflow-wrap: anywhere; }
+.plan-item__title a { color: inherit; text-decoration: none; }
+.plan-item__title a:hover { text-decoration: underline; }
+.plan-item__tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.plan-tag { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.1rem 0.5rem; border: 1px solid var(--border-strong); border-radius: 99px; font-size: 0.78rem; font-weight: 700; color: var(--text); }
+.plan-tag .i { width: 0.8rem; height: 0.8rem; }
+.plan-tag--booked { background: var(--success-bg); border-color: var(--success); }
+.plan-item__clash { display: flex; align-items: flex-start; gap: 0.35rem; font-size: 0.84rem; font-weight: 700; color: var(--danger); }
+.plan-item__clash .i { flex: none; width: 0.95rem; height: 0.95rem; margin-top: 0.15rem; }
+.plan-item__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.plan-item__actions .btn { min-height: 44px; }

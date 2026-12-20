@@ -1,0 +1,4 @@
+GSAP 3.15.1 (gsap.min.js, ScrollTrigger.min.js, Flip.min.js), copied unmodified from the npm package "gsap".
+Copyright GreenSock. Used under the GSAP "Standard 'no charge' license": https://gsap.com/standard-license
+(free for commercial use; it may not be used to build a visual animation tool that competes with GreenSock's own).
+Vendored here, rather than loaded from a CDN, because the site's Content-Security-Policy only allows scripts from its own origin.

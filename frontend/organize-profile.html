@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en" data-theme="zerog">
+<head>
+    <!--PARTIAL:head-->
+    <title>Your host page | digi</title>
+    <meta name="description" content="The name, picture and links guests see on your events and your own page.">
+    <meta name="robots" content="noindex">
+    <link rel="stylesheet" href="/css/organizer.css">
+</head>
+<body>
+<!--PARTIAL:header-->
+<main id="main" class="page" data-atmos="soft">
+  <div class="container">
+    <a class="back-link" href="/organize"><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#arrow-left"/></svg> All your events</a>
+    <div class="page-head page-head--row">
+      <div>
+        <h1>Your host page.</h1>
+        <p>Guests see this on your events and on your own page. Everything here is public.</p>
+      </div>
+      <div class="page-head__actions">
+        <a class="btn btn--ghost" id="view" href="/organize/profile" hidden><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#eye"/></svg> View your page</a>
+      </div>
+    </div>
+
+    <div class="organizer">
+    <form class="organizer-form" id="profile-form" novalidate aria-labelledby="form-title">
+      <h2 id="form-title">Host page details</h2>
+      <div id="form-alert" role="alert" tabindex="-1"></div>
+
+      <fieldset class="fs fs--plain">
+        <legend>Name and description</legend>
+        <div class="form-grid">
+          <div class="field span-2">
+            <label class="field__label" for="display_name">Name guests will see</label>
+            <input class="input" id="display_name" name="display_name" type="text" maxlength="80" required autocomplete="organization" placeholder="Your name, group or business">
+          </div>
+          <div class="field span-2">
+            <label class="field__label" for="bio">Description <span class="field__opt">Optional</span></label>
+            <textarea class="input" id="bio" name="bio" rows="5" maxlength="1000" aria-describedby="bio-count"></textarea>
+            <span class="field__hint" id="bio-count">0 of 1000 characters</span>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset class="fs fs--plain">
+        <legend>Pictures <span class="field__opt">Optional</span></legend>
+        <div class="pics" id="pics"></div>
+      </fieldset>
+
+      <fieldset class="fs fs--plain">
+        <legend>Links <span class="field__opt">Optional</span></legend>
+        <div class="form-grid">
+          <div class="field">
+            <label class="field__label" for="website_url">Website</label>
+            <input class="input" id="website_url" name="website_url" type="text" inputmode="url" maxlength="300" autocomplete="url" placeholder="https://">
+          </div>
+          <div class="field">
+            <label class="field__label" for="instagram_url">Instagram</label>
+            <input class="input" id="instagram_url" name="instagram_url" type="text" maxlength="300" autocapitalize="none" placeholder="@yourhandle">
+          </div>
+          <div class="field">
+            <label class="field__label" for="facebook_url">Facebook</label>
+            <input class="input" id="facebook_url" name="facebook_url" type="text" maxlength="300" autocapitalize="none" placeholder="Page name or link">
+          </div>
+          <div class="field">
+            <label class="field__label" for="x_url">X</label>
+            <input class="input" id="x_url" name="x_url" type="text" maxlength="300" autocapitalize="none" placeholder="@yourhandle">
+          </div>
+        </div>
+        <p class="field__hint">A handle becomes a link to that site. Any other link must start with https://.</p>
+      </fieldset>
+
+      <fieldset class="fs fs--plain" aria-describedby="contact-hint">
+        <legend>Contact <span class="field__opt">Optional</span></legend>
+        <div class="form-grid">
+          <div class="field">
+            <label class="field__label" for="contact_email">Email</label>
+            <input class="input" id="contact_email" name="contact_email" type="email" maxlength="120" autocomplete="email">
+          </div>
+          <div class="field">
+            <label class="field__label" for="contact_phone">Phone</label>
+            <input class="input" id="contact_phone" name="contact_phone" type="tel" maxlength="30" autocomplete="tel">
+          </div>
+        </div>
+        <p class="field__hint" id="contact-hint">Anyone can see these, so leave them empty if you would rather not share them. Your sign-in email is never shown.</p>
+      </fieldset>
+
+      <div class="form-actions">
+        <button class="btn btn--primary" type="submit" id="save">Save host page</button>
+        <a class="btn btn--ghost" href="/organize">Back</a>
+      </div>
+
+      <div class="danger-zone" id="danger" hidden>
+        <h2>Remove your host page</h2>
+        <p>Your events stay exactly as they are. They just stop showing a host card, and the page at your address goes away. Your pictures are deleted.</p>
+        <button class="btn btn--danger btn--sm" type="button" id="remove"><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#trash"/></svg> Remove host page</button>
+      </div>
+    </form>
+
+    <aside class="preview" aria-labelledby="preview-h">
+      <p class="preview__label" id="preview-h">How guests see you</p>
+      <div id="preview" aria-hidden="true"></div>
+    </aside>
+    </div>
+  </div>
+</main>
+<!--PARTIAL:footer-->
+<script type="module" src="/js/pages/organize-profile.js"></script>
+</body>
+</html>

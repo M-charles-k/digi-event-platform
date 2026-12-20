@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en" data-theme="zerog">
+<head>
+    <!--PARTIAL:head-->
+    <title>Create an event | digi</title>
+    <meta name="description" content="Create or edit an event: name, photo, time, place and tickets.">
+    <meta name="robots" content="noindex">
+    <link rel="stylesheet" href="/css/organizer.css">
+</head>
+<body>
+<!--PARTIAL:header-->
+<main id="main" class="page" data-atmos="soft">
+  <div class="container">
+    <a class="back-link" id="back" href="/organize"><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#arrow-left"/></svg> All your events</a>
+    <div class="page-head">
+      <h1 id="page-title">Create an event.</h1>
+      <p id="page-sub">Say what it is, when and where. You can change anything later.</p>
+    </div>
+
+    <div class="organizer">
+    <form class="organizer-form" id="event-form" novalidate aria-labelledby="form-title">
+      <h2 id="form-title">Event details</h2>
+      <div class="meter" aria-hidden="true"><span></span><span></span><span></span></div>
+      <p class="meter__text" id="meter-text" aria-live="polite">0 of 3 sections ready</p>
+      <div id="form-alert" role="alert" tabindex="-1"></div>
+
+      <fieldset class="fs" data-step="0">
+        <legend><span class="fs__n" aria-hidden="true">1</span>The basics</legend>
+        <div class="form-grid">
+          <div class="field span-2">
+            <label class="field__label" for="title">Event name</label>
+            <input class="input" id="title" name="title" type="text" maxlength="255" required autocomplete="off">
+          </div>
+          <div class="field span-2">
+            <span class="field__label" id="cat-l">Category</span>
+            <div class="segmented" role="radiogroup" aria-labelledby="cat-l">
+            <span class="segmented__opt"><input type="radio" id="cat-0" name="category" value="Music" checked><label for="cat-0"><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#music"/></svg>Music</label></span>
+            <span class="segmented__opt"><input type="radio" id="cat-1" name="category" value="Sports &amp; Outdoors"><label for="cat-1"><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#mountain"/></svg>Sports &amp; Outdoors</label></span>
+            <span class="segmented__opt"><input type="radio" id="cat-2" name="category" value="Business &amp; Networking"><label for="cat-2"><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#briefcase"/></svg>Business &amp; Networking</label></span>
+            <span class="segmented__opt"><input type="radio" id="cat-3" name="category" value="Workshops &amp; Education"><label for="cat-3"><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#book-open"/></svg>Workshops &amp; Education</label></span>
+            <span class="segmented__opt"><input type="radio" id="cat-4" name="category" value="Food &amp; Lifestyle"><label for="cat-4"><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#utensils"/></svg>Food &amp; Lifestyle</label></span>
+            <span class="segmented__opt"><input type="radio" id="cat-5" name="category" value="Arts &amp; Culture"><label for="cat-5"><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#brush"/></svg>Arts &amp; Culture</label></span>
+            <span class="segmented__opt"><input type="radio" id="cat-6" name="category" value="Community"><label for="cat-6"><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#users"/></svg>Community</label></span>
+            <span class="segmented__opt"><input type="radio" id="cat-7" name="category" value="Nightlife"><label for="cat-7"><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#moon"/></svg>Nightlife</label></span>
+            <span class="segmented__opt"><input type="radio" id="cat-8" name="category" value="Other"><label for="cat-8"><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#sparkle"/></svg>Other</label></span>
+            </div>
+          </div>
+          <div class="field span-2">
+            <label class="field__label" for="description">Description <span class="field__opt">Optional</span></label>
+            <textarea class="input" id="description" name="description" rows="4" maxlength="5000"></textarea>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset class="fs fs--plain" aria-describedby="photo-hint">
+        <legend>Photo <span class="field__opt">Optional</span></legend>
+        <div class="photo">
+          <label class="drop" id="drop">
+            <span class="drop__icon"><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#upload"/></svg></span>
+            <strong>Choose a photo or drop it here</strong>
+            <span>JPG, PNG or WebP, up to 5 MB</span>
+            <input id="photo-file" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Event photo">
+          </label>
+          <div class="photo__shown" id="photo-shown" hidden><img id="photo-img" alt="" width="960" height="540"></div>
+          <div class="photo__bar" id="photo-bar" hidden>
+            <label class="btn btn--ghost btn--sm" for="photo-file2"><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#image"/></svg> Choose another<input class="sr-only" id="photo-file2" type="file" accept="image/jpeg,image/png,image/webp"></label>
+            <button class="btn btn--ghost btn--sm" type="button" id="photo-remove"><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#trash"/></svg> Remove photo</button>
+          </div>
+          <p class="photo__status" id="photo-status" role="status"></p>
+          <p class="field__hint" id="photo-hint">Without a photo, we draw one from your event name and category. Landscape photos look best.</p>
+        </div>
+      </fieldset>
+
+      <fieldset class="fs" data-step="1">
+        <legend><span class="fs__n" aria-hidden="true">2</span>When and where</legend>
+        <div class="form-grid">
+          <div class="field">
+            <label class="field__label" for="start_date">Starts</label>
+            <input class="input" id="start_date" name="start_date" type="datetime-local" required>
+          </div>
+          <div class="field">
+            <label class="field__label" for="end_date">Ends</label>
+            <input class="input" id="end_date" name="end_date" type="datetime-local" required>
+          </div>
+          <div class="field span-2">
+            <label class="field__label" for="location">Location <span class="field__opt">Optional</span></label>
+            <input class="input" id="location" name="location" type="text" maxlength="255" autocomplete="off">
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset class="fs" data-step="2">
+        <legend><span class="fs__n" aria-hidden="true">3</span>Tickets</legend>
+        <div class="form-grid">
+          <div class="field">
+            <label class="field__label" for="price">Ticket price (KSh)</label>
+            <input class="input" id="price" name="price" type="number" min="0" step="1" value="0" inputmode="numeric" required>
+            <span class="field__hint">Use 0 for free entry.</span>
+          </div>
+          <div class="field">
+            <label class="field__label" for="max_attendees">Ticket limit <span class="field__opt">Optional</span></label>
+            <input class="input" id="max_attendees" name="max_attendees" type="number" min="1" step="1" inputmode="numeric">
+            <span class="field__hint" id="limit-hint">Leave empty for no limit.</span>
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="form-actions">
+        <button class="btn btn--primary" type="submit" id="save">Publish event</button>
+        <a class="btn btn--ghost" id="cancel" href="/organize">Cancel</a>
+      </div>
+
+      <div class="danger-zone" id="danger" hidden>
+        <h2>Delete this event</h2>
+        <p>The event page and all of its bookings are removed for good. Guests are not notified.</p>
+        <button class="btn btn--danger btn--sm" type="button" id="delete"><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#trash"/></svg> Delete event</button>
+      </div>
+    </form>
+
+    <aside class="preview" aria-labelledby="preview-h">
+      <p class="preview__label" id="preview-h">How it will look on Discover</p>
+      <div id="preview" aria-hidden="true"></div>
+    </aside>
+    </div>
+  </div>
+</main>
+<!--PARTIAL:footer-->
+<script type="module" src="/js/pages/organize-form.js"></script>
+</body>
+</html>

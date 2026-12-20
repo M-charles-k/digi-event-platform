@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en" data-theme="zerog">
+<head>
+    <!--PARTIAL:head-->
+    <!--SEO:HEAD-->
+</head>
+<body>
+<!--PARTIAL:header-->
+<main id="main">
+
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero__scrim" aria-hidden="true"></div>
+    <div class="container hero__grid">
+      <div class="hero__copy">
+        <h1 id="hero-title" data-split>Make room for <em>something</em> memorable.</h1>
+        <p class="hero__lede">Concerts, markets, runs, workshops and community days, all in one place. Pick one, book your spot and show up.</p>
+        <div class="hero__cta">
+          <a class="btn btn--primary" href="#discover" data-magnet>Find your next event <svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#arrow-right"/></svg></a>
+          <a class="btn btn--ghost" href="/organize" data-magnet>Host an event</a>
+        </div>
+        <ul class="hero__facts" id="hero-facts" aria-label="What is on right now" hidden></ul>
+      </div>
+      <div id="nextup"></div>
+    </div>
+  </section>
+
+  <section class="section cats" id="categories" aria-labelledby="categories-title" hidden>
+    <div class="container">
+      <div class="section__head" data-reveal>
+        <div>
+          <h2 class="section__title" id="categories-title">Find your kind of <em>out there.</em></h2>
+          <p class="section__sub">Pick a category to see what is coming up.</p>
+        </div>
+      </div>
+      <div class="cat-grid" id="cats" role="group" aria-label="Browse by category"></div>
+    </div>
+  </section>
+
+  <section class="section spotlight" id="spotlight" aria-labelledby="spotlight-title" hidden>
+    <div class="container">
+      <div class="section__head" data-reveal>
+        <div>
+          <h2 class="section__title" id="spotlight-title">Worth a <em>look.</em></h2>
+          <p class="section__sub" id="spotlight-sub">Chosen by the digi team.</p>
+        </div>
+        <div class="pick-tabs" role="tablist" aria-label="Featured, trending, for you and near you" id="spotlight-tabs" data-dock></div>
+      </div>
+      <div id="spot-grid" role="tabpanel"></div>
+    </div>
+  </section>
+
+  <section class="section picks" id="picks" aria-labelledby="picks-title" hidden>
+    <div class="container">
+      <div class="section__head" data-reveal>
+        <div>
+          <h2 class="section__title" id="picks-title">Quick <em>picks.</em></h2>
+          <p class="section__sub">Shortcuts to what is on, what is new and what is filling up.</p>
+        </div>
+        <div class="pick-tabs" role="tablist" aria-label="Quick picks" id="picks-tabs" data-dock></div>
+      </div>
+      <div class="grid-events" id="picks-grid" role="tabpanel"></div>
+    </div>
+  </section>
+
+  <section class="section" id="discover" aria-labelledby="discover-title">
+    <div class="container">
+      <div class="section__head" data-reveal>
+        <div>
+          <h2 class="section__title" id="discover-title">All upcoming <em>events.</em></h2>
+          <p class="section__sub" id="discover-sub">Everything on the calendar, soonest first.</p>
+        </div>
+        <button class="btn btn--ghost btn--sm" type="button" id="surprise" hidden><svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#sparkle"/></svg> Surprise me</button>
+      </div>
+
+      <div class="toolbar">
+        <div class="search">
+          <svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#search"/></svg>
+          <label class="sr-only" for="q">Search events</label>
+          <input class="input" id="q" type="search" placeholder="Search events, places, vibes…" autocomplete="off">
+          <button class="search__clear" id="q-clear" type="button" aria-label="Clear search" hidden>
+            <svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#x"/></svg>
+          </button>
+        </div>
+        <p class="results-note" id="results-note" aria-live="polite"></p>
+      </div>
+      <div class="grid-events" id="grid"></div>
+      <div id="grid-state"></div>
+      <!--SEO:NOSCRIPT-->
+    </div>
+  </section>
+
+  <section class="section" id="ahead" aria-labelledby="ahead-title" hidden>
+    <div class="container">
+      <div class="section__head" data-reveal>
+        <div>
+          <p class="eyebrow">Coming up</p>
+          <h2 class="section__title" id="ahead-title">On the <em>horizon.</em></h2>
+          <p class="section__sub">Drag, swipe or use the arrow keys to turn the ring.</p>
+        </div>
+      </div>
+    </div>
+    <div id="ring"></div>
+  </section>
+
+  <section class="section how" id="how" aria-labelledby="how-title">
+    <div class="container">
+      <div class="section__head" data-reveal>
+        <div>
+          <h2 class="section__title" id="how-title">Good plans take about a <em>minute.</em></h2>
+        </div>
+      </div>
+      <ol class="how__steps" id="how-steps">
+        <span class="how__rail" aria-hidden="true"></span>
+        <li class="how__step is-on">
+          <span class="how__n" aria-hidden="true">1</span>
+          <h3>Find it</h3>
+          <p>Browse by mood, search by place, or let the ring surprise you.</p>
+        </li>
+        <li class="how__step is-on">
+          <span class="how__n" aria-hidden="true">2</span>
+          <h3>Save your spot</h3>
+          <p>Pick how many tickets, see your total, book. Paid events take M-Pesa or card payment.</p>
+        </li>
+        <li class="how__step is-on">
+          <span class="how__n" aria-hidden="true">3</span>
+          <h3>Show up</h3>
+          <p>Add it to your calendar, watch the countdown, and bring good company.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="band-title">
+    <div class="container">
+      <div class="band__card" id="band" data-reveal>
+        <div>
+          <p class="eyebrow">Got something planned?</p>
+          <h2 id="band-title">Make it a thing <em>people remember.</em></h2>
+          <p>Bring your event to the people looking for their next great experience.</p>
+        </div>
+        <a class="btn btn--primary" href="/organize" data-magnet>Get started <svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#arrow-right"/></svg></a>
+      </div>
+    </div>
+  </section>
+
+</main>
+<div id="hosts-strip"></div>
+<!--PARTIAL:footer-->
+<script type="module" src="/js/pages/home.js"></script>
+</body>
+</html>

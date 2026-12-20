@@ -1,0 +1,33 @@
+{
+  "name": "digi-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "digi API. Serves the static frontend and a JSON API on top of Supabase (or an in-memory demo store).",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test \"test/*.test.js\"",
+    "smoke": "node scripts/smoke.mjs",
+    "test:sql": "node --test \"test/sql/*.test.js\" \"test/sql/*.test.mjs\""
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "5.3.0",
+    "@fontsource-variable/unbounded": "5.3.0",
+    "@supabase/supabase-js": "2.119.2",
+    "cookie-parser": "1.4.7",
+    "express": "5.3.0",
+    "express-rate-limit": "8.7.5",
+    "gsap": "3.15.1",
+    "helmet": "8.3.0",
+    "jsqr": "1.4.0",
+    "qrcode": "1.5.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1"
+  }
+}

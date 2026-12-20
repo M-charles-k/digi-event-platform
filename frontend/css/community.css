@@ -1,0 +1,75 @@
+/* digi v9: following hosts, the approved badge, "Hosts on digi", the home page's Worth-a-look tabs, past events, About and Help.
+   Colours come from the theme tokens, so both appearances work. */
+
+/* ---------- Approved badge and follow ---------- */
+.approved {
+  display: inline-flex; align-items: center; gap: 0.4rem; min-height: 32px; padding: 0 0.8rem 0 0.6rem; border-radius: 999px;
+  background: var(--success-bg); color: var(--success); font-size: 0.85rem; font-weight: 800; white-space: nowrap;
+}
+.approved .i { width: 1rem; height: 1rem; }
+.follow-btn { gap: 0.45rem; min-width: 8.5rem; justify-content: center; }
+.follow-btn .i { width: 1rem; height: 1rem; }
+.host__meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); margin-top: 0.7rem; }
+.host__followers { margin: 0; color: var(--text-muted); font-size: 0.95rem; font-weight: 700; }
+
+/* The event page's host card with the follow button beside it (the button is never inside the link). */
+.hostedby-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+.hostedby-row:not(:has(.follow-btn)) { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 560px) { .hostedby-row { grid-template-columns: minmax(0, 1fr); } .hostedby-row .follow-btn { justify-self: start; } }
+
+/* ---------- Past events on a host's page ---------- */
+.host__past { padding-top: 0; }
+.host__past-note { margin: -1rem 0 var(--space-5); color: var(--text-muted); }
+.event-card.is-past .event-card__media img { filter: grayscale(0.75) brightness(0.85); }
+.event-card.is-past .event-card__title a { color: var(--text-muted); }
+
+/* ---------- Worth a look (Featured / Trending / For you / Near you) ---------- */
+.event-card__why { margin: 0 0 0.2rem; color: var(--link); font-size: 0.82rem; font-weight: 800; }
+
+/* ---------- Hosts on digi ---------- */
+.hosts-strip { padding-block: var(--space-7) var(--space-6); border-top: 1px solid var(--border); }
+.hosts-strip__head { margin-bottom: var(--space-5); text-align: center; }
+.hosts-strip__head h2 { margin: 0 0 0.4rem; font-size: clamp(1.3rem, 1rem + 1.2vw, 1.8rem); }
+.hosts-strip__head p { margin: 0 auto; max-width: 46ch; color: var(--text-muted); }
+.hosts-strip__list { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-5) var(--space-4); margin: 0; padding: 0; list-style: none; }
+.host-bubble { display: grid; justify-items: center; gap: 0.45rem; width: 116px; padding: 0.25rem; color: var(--text); text-align: center; text-decoration: none; border-radius: var(--radius-ctl); }
+.host-bubble__pic { position: relative; display: inline-grid; }
+.host-bubble .avatar { width: 80px; height: 80px; font-size: 1.8rem; box-shadow: 0 0 0 2px var(--border-strong); transition: transform var(--dur) var(--ease-spring), box-shadow var(--dur) var(--ease); }
+.host-bubble:hover .avatar, .host-bubble:focus-visible .avatar { transform: translateY(-4px) scale(1.06); box-shadow: 0 0 0 3px var(--accent); }
+.host-bubble__check { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--bg); border-radius: 50%; background: var(--success-bg); color: var(--success); }
+.host-bubble__check .i { width: 0.85rem; height: 0.85rem; }
+.host-bubble__name { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 0.9rem; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+.host-bubble__meta { color: var(--text-muted); font-size: 0.8rem; font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  html.motion .host-bubble__pic { animation: bubble-float 6.5s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -1.1s); }
+}
+@keyframes bubble-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+
+/* ---------- About and Help ---------- */
+.info { max-width: 860px; }
+.info .page-head { margin-bottom: var(--space-6); }
+.info__lede { max-width: 58ch; font-size: 1.12rem; line-height: 1.7; color: var(--text-muted); }
+.info__section { margin-top: var(--space-7); }
+.info__section > h2 { margin: 0 0 var(--space-4); font-size: clamp(1.35rem, 1rem + 1.2vw, 1.9rem); }
+.info__section > p { max-width: 64ch; color: var(--text-muted); line-height: 1.75; }
+.info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.info-card { display: grid; align-content: start; gap: 0.5rem; padding: var(--space-5); border: var(--border-w) solid var(--border); border-radius: var(--radius-card); background: var(--bg-raised); }
+.info-card .state__icon { margin-bottom: 0.25rem; }
+.info-card h3 { margin: 0; font-size: 1.1rem; }
+.info-card p { margin: 0; color: var(--text-muted); line-height: 1.65; }
+.info__cta { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-6); }
+
+.faq { display: grid; gap: var(--space-3); }
+.faq details { border: var(--border-w) solid var(--border); border-radius: var(--radius-ctl); background: var(--bg-raised); }
+.faq details[open] { border-color: var(--border-strong); }
+.faq summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 52px; padding: 0.7rem var(--space-4); font-weight: 800; cursor: pointer; list-style: none; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: ""; flex: none; width: 0.6rem; height: 0.6rem; border-right: 2px solid var(--link); border-bottom: 2px solid var(--link); transform: rotate(45deg); transition: transform var(--dur) var(--ease); }
+.faq details[open] summary::after { transform: rotate(-135deg); }
+.faq summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-ctl); }
+.faq__body { padding: 0 var(--space-4) var(--space-4); color: var(--text-muted); line-height: 1.7; }
+.faq__body p { margin: 0 0 0.7rem; max-width: 66ch; }
+.faq__body p:last-child { margin-bottom: 0; }
+.faq__body a { color: var(--link); font-weight: 700; }
+.help-contact { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.info .page-head h1 em { font-style: normal; color: var(--link); }

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="digi icon">
+  <defs>
+    <linearGradient id="digiGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="35%" stop-color="#7C3AED"/>
+      <stop offset="70%" stop-color="#EC4899"/>
+      <stop offset="100%" stop-color="#FF5722"/>
+    </linearGradient>
+    <linearGradient id="sparkRay" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF5722"/>
+      <stop offset="50%" stop-color="#EC4899"/>
+      <stop offset="100%" stop-color="#7C3AED"/>
+    </linearGradient>
+  </defs>
+  <!-- Background badge optional for app icon -->
+  <rect width="120" height="120" rx="26" fill="#0F172A"/>
+  <!-- Stylized 'd' bowl & stem -->
+  <path d="M74 22 C82 22 86 28 86 36 L86 72 C86 90 71 102 53 102 C35 102 22 88 22 70 C22 52 36 38 54 38 C61 38 68 41 72 45 L72 34 C72 26 70 22 74 22 Z" fill="url(#digiGrad)"/>
+  <!-- Live Spark negative-space starburst -->
+  <path d="M54 44 L59 61 L76 55 L64 68 L79 79 L60 76 L54 94 L48 76 L29 79 L44 68 L32 55 L49 61 Z" fill="#FFFFFF"/>
+  <!-- Radiating spark accent dots -->
+  <circle cx="24" cy="40" r="3" fill="#FF5722"/>
+  <circle cx="38" cy="28" r="2.5" fill="#EC4899"/>
+  <circle cx="16" cy="56" r="2.5" fill="#7C3AED"/>
+</svg>

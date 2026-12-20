@@ -1,0 +1,17 @@
+# dependencies and secrets
+node_modules/
+.env
+.env.*
+!.env.example
+
+# logs, caches and editor files
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# local demo data and test output
+backend/data/
+tools/shots/
+*.swp

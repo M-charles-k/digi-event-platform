@@ -1,0 +1,142 @@
+/* Styles for the two animation modules in js/fx/ (Antigravity, CircularCarousel).
+   Colours come from tokens.css; the scripts set the few per-instance values as custom properties. */
+
+/* ---------- Antigravity: the canvas fills whatever positioned box it is mounted in ---------- */
+.fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none; /* the script listens on the window, so text and buttons above stay clickable */
+}
+
+/* ---------- CircularCarousel ---------- */
+.cc {
+  position: relative;
+  --cc-fade: var(--bg);
+}
+.cc__stage {
+  position: relative;
+  height: var(--cc-stage-h, 560px);
+  overflow-x: clip; /* the centre card grows a little; let it breathe vertically */
+  overflow-y: visible;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+.cc__stage.is-dragging { cursor: grabbing; }
+.cc__stage::before,
+.cc__stage::after {
+  content: "";
+  position: absolute;
+  top: -20px;
+  bottom: -20px;
+  z-index: 200;
+  width: min(20%, 240px);
+  pointer-events: none;
+}
+.cc__stage::before { left: 0; background: linear-gradient(90deg, var(--cc-fade), transparent); }
+.cc__stage::after { right: 0; background: linear-gradient(270deg, var(--cc-fade), transparent); }
+
+.cc__ring {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+.cc__card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg-sunk);
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.35);
+}
+.cc__card.is-off { visibility: hidden; pointer-events: none; }
+.cc__link {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  color: #fff;
+  text-decoration: none;
+}
+.cc__link:focus-visible { outline-offset: -5px; }
+.cc__img {
+  position: absolute;
+  top: 0;
+  left: -12%;
+  width: 124%; /* spare width so the parallax shift never shows an edge */
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+.cc__shade {
+  position: absolute;
+  inset: 0;
+  background: var(--cc-fade);
+  pointer-events: none;
+}
+
+.cc__caption {
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  margin-top: var(--space-5);
+  padding-inline: var(--gutter);
+  text-align: center;
+}
+.cc__title { margin: 0; font-family: var(--font-display); font-size: clamp(1.05rem, 0.9rem + 0.6vw, 1.4rem); font-weight: 700; letter-spacing: -0.015em; }
+.cc__sub { margin: 0; color: var(--text-muted); font-size: 0.95rem; font-weight: 600; }
+.cc__controls { display: flex; justify-content: center; gap: var(--space-3); margin-top: var(--space-4); }
+.cc__controls .icon-btn { border-color: var(--border-strong); }
+
+/* ---------- Atmosphere: the living backdrop behind the opening of every page ----------
+   Layers, back to front: the portal (a photo blooming softly around the page's main card), then the particle
+   field. js/fx/atmosphere.js builds them; a page opts in with data-atmos="band|soft|fill" on <main>, and the
+   landing hero mounts its own (variant "hero", with .hero__scrim above it for the headline). */
+[data-atmos], .has-atmos { position: relative; isolation: isolate; }
+.atmos { position: absolute; z-index: -2; inset: 0; overflow: hidden; pointer-events: none; }
+.atmos__field { position: absolute; inset: 0; }
+/* Band and soft stop short of the footer and dissolve into the page; fill covers a whole sign-in screen. */
+.atmos--band, .atmos--soft {
+  inset: 0 0 auto 0; height: min(560px, 80vh);
+  -webkit-mask-image: linear-gradient(180deg, #000 52%, transparent 100%); mask-image: linear-gradient(180deg, #000 52%, transparent 100%);
+}
+.atmos--soft { height: min(380px, 60vh); opacity: 0.7; }
+.atmos--hero { -webkit-mask-image: linear-gradient(180deg, #000 84%, transparent 100%); mask-image: linear-gradient(180deg, #000 84%, transparent 100%); }
+.atmos--fill .atmos__field { opacity: 0.9; }
+
+.atmos__portal {
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+  opacity: 0; transition: opacity 900ms var(--ease);
+  -webkit-mask-image: radial-gradient(ellipse 70% 66% at var(--portal-center-x, 62%) var(--portal-center-y, 50%), #000 34%, rgb(0 0 0 / 0.88) 54%, transparent 100%);
+  mask-image: radial-gradient(ellipse 70% 66% at var(--portal-center-x, 62%) var(--portal-center-y, 50%), #000 34%, rgb(0 0 0 / 0.88) 54%, transparent 100%);
+}
+.atmos__portal.is-active { opacity: 1; }
+.atmos__portal::after {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at var(--portal-center-x, 62%) var(--portal-center-y, 50%), transparent 10%, color-mix(in oklab, var(--bg) 24%, transparent) 58%, var(--bg) 100%);
+}
+.atmos__image {
+  position: absolute; display: block; max-width: none; object-fit: cover; opacity: 0;
+  filter: blur(2px) saturate(1.18) contrast(1.04); transform: scale(0.88);
+  transition: opacity 1100ms var(--ease), transform 1600ms var(--ease); will-change: opacity, transform;
+}
+.atmos__image.is-visible { opacity: 0.54; transform: scale(1); }
+@media (max-width: 960px) {
+  .atmos__portal {
+    -webkit-mask-image: radial-gradient(ellipse 88% 48% at var(--portal-center-x, 50%) var(--portal-center-y, 70%), #000 28%, rgb(0 0 0 / 0.86) 55%, transparent 100%);
+    mask-image: radial-gradient(ellipse 88% 48% at var(--portal-center-x, 50%) var(--portal-center-y, 70%), #000 28%, rgb(0 0 0 / 0.86) 55%, transparent 100%);
+  }
+  .atmos__portal::after { background: radial-gradient(ellipse at var(--portal-center-x, 50%) var(--portal-center-y, 70%), transparent 8%, color-mix(in oklab, var(--bg) 32%, transparent) 58%, var(--bg) 100%); }
+  .atmos__image.is-visible { opacity: 0.48; }
+}
+@media (prefers-reduced-motion: reduce) { .atmos__portal, .atmos__image { transition: none; transform: none; } }
+html:not(.motion) .atmos__portal, html:not(.motion) .atmos__image { transition: none; transform: none; }
