@@ -1,0 +1,52 @@
+DIGI — STAGE 06
+
+Built from the Stage 05 project archive.
+
+Stage 05 features retained:
+- Accessible event sorting and discovery behaviour.
+- Event-card skeletons and branded loading indicators.
+- Busy-state feedback and reduced-motion support.
+- Existing backend routes, data model, authentication, payments, bookings,
+  QR tickets, organizer tools and admin tools are retained.
+
+Stage 06 implementation:
+- Added a fixed, thumb-friendly mobile customer navigation dock for Discover,
+  Tickets, My week, Updates and Profile.
+- Signed-out visitors see Discover, Sign in and Join; authenticated-only tabs
+  follow the existing data-session visibility rules.
+- Active destination is announced with aria-current="page".
+- Dock uses safe-area insets, backdrop blur, touch feedback and reduced-motion
+  handling; desktop retains the existing full header navigation.
+- Customer dock is suppressed on organizer, admin and door staff workspaces so
+  staff workflows keep their existing role-specific navigation.
+- No new runtime dependencies and no backend/database changes.
+
+Passkeys / biometric sign-in:
+- Selected direction is platform passkeys (WebAuthn), allowing Face ID,
+  fingerprint or device PIN according to the device and browser.
+- This stage does not claim to activate passkey sign-in. Secure deployment
+  requires server-side WebAuthn challenge generation and verification,
+  credential registration/storage, account recovery policy, and a persistent
+  credential store/migration. A browser-only button would be cosmetic and
+  insecure, so it has intentionally not been added.
+- Existing password and Google authentication remain unchanged.
+
+Verification status:
+- Development changes are packaged; full browser and backend testing is
+  intentionally deferred until the user completes the requested build sequence.
+Stage 09: organizer financial reporting, configurable commission, protected M-Pesa payout requests, admin payout review, and manual settlement recording. Automated transfers are not included.
+
+Stage 10: organizer refund settlement references, immutable refund ledger, completed-refund history, and duplicate-reference protection. Refund transfers remain manual; no automated refunds or chargeback handling.
+
+Stage 11: Event performance analytics and aggregate CSV reports. No database migration required. See STAGE-11-NOTES.md.
+
+Stage 12: Event promotion kit — organizer-side social caption drafts, per-channel copy, WhatsApp handoff and plain-text promotion pack download. No database migration.
+
+
+Stage 13 — Customer discovery filters
+- Added date filters: any date, today, this weekend, and next 7 days.
+- Added free/paid entry filters and price sorting (low to high / high to low).
+- Search, category, date, price and sort choices are preserved in the URL query string.
+- Filtering and sorting reuse existing event-card nodes.
+- No database migration and no new runtime dependency.
+- Updated legacy refund tests to submit the required settlement method and external reference.

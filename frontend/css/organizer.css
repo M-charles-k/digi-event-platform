@@ -306,3 +306,39 @@ html.motion .scan__frame { animation: scan-pulse 1.8s ease-in-out infinite; }
 .arrivals__axis { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--text-muted); }
 .arrivals__text { margin: 0; font-size: 0.92rem; color: var(--text-muted); }
 .arrivals__text strong { color: var(--text); }
+
+
+/* Stage 09 — financial workspace */
+.finance-panel { margin-block: 1.25rem; }
+.kpis--finance { grid-template-columns: repeat(4,minmax(0,1fr)); margin-block: 1rem; }
+.kpis--finance .kpi { min-width:0; }
+.kpis--finance dd { overflow-wrap:anywhere; }
+.finance-request { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; max-width:46rem; padding:1rem; border:1px solid var(--line, #ddd); border-radius:1rem; margin-block:1rem; }
+.finance-request h3 { grid-column:1/-1; margin:0; }
+.finance-request label { display:grid; gap:.4rem; font-size:.875rem; }
+.finance-request button { align-self:end; justify-self:start; }
+.finance-history { display:grid; gap:.65rem; margin-top:1.25rem; }
+.finance-history h3 { margin:0; }
+.finance-row { display:grid; grid-template-columns:1fr 1fr auto; align-items:center; gap:.75rem; padding:.8rem 0; border-top:1px solid var(--line, #ddd); }
+@media(max-width:700px) { .kpis--finance { grid-template-columns:repeat(2,minmax(0,1fr)); } .finance-request { grid-template-columns:1fr; } .finance-request h3 { grid-column:auto; } .finance-row { grid-template-columns:1fr auto; } .finance-row span:nth-child(2) { grid-column:1; } }
+
+/* Stage 10 — refund settlement history */
+.refunds__history-title { margin: var(--space-5) 0 var(--space-2); font-size: 1rem; }
+.refunds__list--history { opacity: .9; }
+.refunds__row--history { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; }
+.refunds__settled { color: var(--success, #287a52); font-size: .85rem; font-weight: 650; }
+@media (max-width: 680px) { .refunds__row--history { grid-template-columns: 1fr auto; } }
+
+/* Stage 12 — organizer event promotion kit */
+.promotion-kit { margin: 0 0 var(--space-5); padding: var(--space-4) var(--space-5); background: var(--bg-raised); border: var(--border-w) solid var(--border); border-radius: var(--radius-card); }
+.promotion-kit__intro { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-3); margin-bottom:var(--space-4); }
+.promotion-kit__intro h2 { margin:0 0 .2rem; font-size:1.15rem; }
+.promotion-kit__intro p, .promotion-kit__note { margin:0; color:var(--text-muted); font-size:.9rem; }
+.promotion-kit__actions, .promotion-kit__cardhead { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); }
+.promotion-kit__grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-3); }
+.promotion-kit__card { min-width:0; padding:var(--space-3); border:1px solid var(--border); border-radius:var(--radius-sm, 10px); background:var(--bg-sunk); }
+.promotion-kit__cardhead { justify-content:space-between; margin-bottom:var(--space-2); }
+.promotion-kit__cardhead h3 { margin:0; font-size:.95rem; }
+.promotion-kit__copy { display:block; width:100%; min-height:9rem; resize:vertical; font:inherit; font-size:.85rem; line-height:1.5; }
+.promotion-kit__note { margin-top:var(--space-3); }
+@media(max-width:850px) { .promotion-kit__grid { grid-template-columns:1fr; } .promotion-kit__copy { min-height:7rem; } }

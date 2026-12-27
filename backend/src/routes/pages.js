@@ -64,6 +64,7 @@ export function pagesRouter({ store, pages, config, sendNotFound }) {
   plain('/reset-password', 'reset-password.html');
   plain('/auth/callback', 'auth-callback.html');
   plain('/bookings', 'bookings.html');
+  plain('/notifications', 'notifications.html');
   plain('/plan', 'plan.html');
   plain('/become-organizer', 'become-organizer.html');
   plain('/admin', 'admin.html');
@@ -100,7 +101,7 @@ export function pagesRouter({ store, pages, config, sendNotFound }) {
   });
 
   r.get('/robots.txt', (req, res) => {
-    res.type('text').send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /bookings\nDisallow: /plan\nDisallow: /organize\nDisallow: /become-organizer\nDisallow: /admin\nDisallow: /profile\nDisallow: /reset-password\nDisallow: /auth/\nDisallow: /door\nDisallow: /staff/\nDisallow: /payment/\nDisallow: /pay/\nSitemap: ${origin(req)}/sitemap.xml\n`);
+    res.type('text').send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /bookings\nDisallow: /notifications\nDisallow: /plan\nDisallow: /organize\nDisallow: /become-organizer\nDisallow: /admin\nDisallow: /profile\nDisallow: /reset-password\nDisallow: /auth/\nDisallow: /door\nDisallow: /staff/\nDisallow: /payment/\nDisallow: /pay/\nSitemap: ${origin(req)}/sitemap.xml\n`);
   });
 
   return r;

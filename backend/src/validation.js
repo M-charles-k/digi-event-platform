@@ -118,6 +118,22 @@ export const sessionInput = z.object({
   expires_in: z.number().int().min(60).max(86_400).nullish().transform((v) => v ?? null),
 });
 
+const passkeyBase64 = z.string().min(1).max(40_000);
+export const passkeyRegistrationVerifyInput = z.object({
+  challenge_id: z.string().trim().min(1).max(256),
+  credential: z.object({
+    id: z.string().min(1).max(4096),
+    rawId: z.string().min(1).max(4096),
+    type: z.literal('public-key'),
+    response: z.object({
+      clientDataJSON: passkeyBase64,
+      attestationObject: passkeyBase64,
+    }).passthrough(),
+    clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
+    authenticatorAttachment: z.enum(['platform', 'cross-platform']).nullish(),
+  }).passthrough(),
+});
+
 export const listQuery = z.object({
   q: z.string().trim().max(100).optional(),
   category: z.string().trim().max(40).optional(),
@@ -165,6 +181,21 @@ export const referenceParam = z
   .trim()
   .regex(/^[A-Za-z0-9_.-]{6,100}$/, 'That payment reference is not valid.');
 export const verifyInput = z.object({ reference: referenceParam });
+
+export const refundRecordInput = z.object({
+  method: z.enum(['paystack', 'mpesa', 'bank', 'other']),
+  external_reference: z.string().trim().min(3, 'Enter the transfer or gateway refund reference.').max(120),
+  note: z.string().trim().max(300).nullish().transform(v => v || null),
+});
+
+export const payoutRequestInput = z.object({
+  amount: z.number({ error: 'Enter a payout amount.' }).finite().int('Enter a whole amount in Kenyan shillings.').min(100, 'The minimum payout request is KSh 100.').max(10_000_000, 'That payout amount is too high.'),
+  method: z.literal('mpesa'),
+  destination: z.string().trim().regex(/^(?:\+254|254|0)(?:7|1)\d{8}$/, 'Enter a valid Kenyan M-Pesa number, for example 0712345678.'),
+});
+export const payoutStatusQuery = z.object({ status: z.enum(['all','pending','approved','rejected','paid']).default('all') });
+export const payoutReviewInput = z.object({ decision: z.enum(['approved','rejected']), note: z.string().trim().max(500).nullish().transform(v => v || null) }).refine(v => v.decision !== 'rejected' || Boolean(v.note), { error: 'Add a short reason when rejecting a payout.', path: ['note'] });
+export const payoutPaidInput = z.object({ external_reference: z.string().trim().min(3).max(120) });
 export const demoOutcomeInput = z.object({ outcome: z.enum(['success', 'failed'], { error: 'Choose pay or decline.' }) });
 
 // ---------- Host profile ----------
@@ -271,3 +302,49 @@ export const emailChangeInput = z.object({
 });
 
 export const featuredInput = z.object({ featured: z.boolean({ error: 'Say whether the event should be featured.' }) });
+
+// ---------- Cancelling an event, notifications and browser push (v10) ----------
+export const cancelEventInput = z.object({
+  reason: z
+    .string({ error: 'Tell guests why the event is cancelled.' })
+    .trim()
+    .min(3, 'Tell guests why the event is cancelled.')
+    .max(500, 'Keep the reason under 500 characters.'),
+});
+
+export const markReadInput = z
+  .object({
+    ids: z.array(z.number().int().positive()).max(100).optional(),
+    all: z.boolean().optional(),
+  })
+  .refine((v) => v.all === true || (v.ids?.length ?? 0) > 0, { error: 'Say which notifications to mark as read.' });
+
+export const notificationsQuery = z.object({ limit: z.coerce.number().int().min(1).max(50).default(30) });
+
+// A WhatsApp number must be in international form: + then country code and number, digits only.
+export const notificationPrefsInput = z
+  .object({
+    tickets_push: z.boolean().optional(),
+    news_in_app: z.boolean().optional(),
+    news_push: z.boolean().optional(),
+    tickets_whatsapp: z.boolean().optional(),
+    whatsapp_number: z
+      .string()
+      .trim()
+      .regex(/^\+[1-9][0-9]{7,14}$/, 'Enter the number with + and the country code, for example +254712345678.')
+      .nullish()
+      .transform((v) => v || null),
+    whatsapp_consent: z.boolean().optional(),
+  })
+  .strict();
+
+// What a browser gives us from PushSubscription.toJSON(). The endpoint is a private address, so it is only ever stored, never shown.
+export const pushSubscriptionInput = z.object({
+  endpoint: z.string().trim().max(1000).regex(/^https:\/\/\S+$/, 'That is not a valid push address.'),
+  keys: z.object({
+    p256dh: z.string().trim().min(20).max(200),
+    auth: z.string().trim().min(8).max(100),
+  }),
+});
+
+export const pushEndpointInput = z.object({ endpoint: z.string().trim().max(1000).regex(/^https:\/\/\S+$/, 'That is not a valid push address.') });

@@ -391,6 +391,67 @@ const skipIntro = (ctx) => ctx.addInitScript(() => { try { sessionStorage.setIte
     for (const c of [anon, fan, admin, host]) await c.close();
   }
 
+  console.log('\n== v10: cancelling an event, notifications, push and WhatsApp (both off in demo mode) ==');
+  {
+    const anon = await b.newContext(); const guest = await b.newContext(); const host = await b.newContext(); const other = await b.newContext();
+    await call(host, 'POST', '/api/auth/login', { email: 'host@demo.test', password: 'demo-host-pass' });
+    const reg = (c, tag) => call(c, 'POST', '/api/auth/register', { email: `v10-${tag}-${Date.now()}@example.com`, password: 'correct horse battery', first_name: 'Ten', last_name: tag });
+    ok((await reg(guest, 'guest')).status === 201 && (await reg(other, 'other')).status === 201, 'two new guests can register');
+    const when = (days) => new Date(Date.now() + days * 864e5);
+    const body = (title, days = 6, location = 'Nairobi') => ({ title, category: 'Music', description: 'Made by check_features.', start_date: when(days).toISOString(), end_date: new Date(when(days).getTime() + 72e5).toISOString(), location, price: 0, max_attendees: 10 });
+    const mk = async (title, days = 6) => (await call(host, 'POST', '/api/organizer/events', body(title, days))).json.event;
+    const ev = await mk('v10 cancel me');
+    ok(Boolean(ev?.id), 'the host creates an event to cancel');
+    ok((await call(guest, 'POST', `/api/events/${ev.id}/bookings`, { tickets: 2 })).status === 201, 'a guest books two tickets');
+
+    ok((await call(guest, 'POST', `/api/organizer/events/${ev.id}/cancel`, { reason: 'I am not the host' })).status === 403, 'a guest cannot cancel someone else’s event');
+    ok((await call(host, 'POST', `/api/organizer/events/${ev.id}/cancel`, { reason: '' })).status === 400, 'cancelling needs a reason');
+    const done = await call(host, 'POST', `/api/organizer/events/${ev.id}/cancel`, { reason: 'The venue flooded.' });
+    ok(done.status === 200 && done.json.cancelled_bookings === 1 && done.json.refunds_due === 0, 'the host cancels it: one booking cancelled, no refund because it was free');
+    ok((await call(host, 'POST', `/api/organizer/events/${ev.id}/cancel`, { reason: 'Again' })).json.code === 'already_cancelled', 'it cannot be cancelled twice');
+
+    const page = (await call(anon, 'GET', `/api/events/${ev.id}`)).json.event;
+    ok(page.cancelled === true && page.cancel_reason === 'The venue flooded.', 'the event page data says cancelled, with the host’s reason');
+    ok(!(await call(anon, 'GET', '/api/events')).json.events.some((e) => e.id === ev.id), 'a cancelled event leaves the public list');
+    ok((await call(other, 'POST', `/api/events/${ev.id}/bookings`, { tickets: 1 })).json.code === 'event_cancelled', 'nobody can book a cancelled event');
+    ok((await call(host, 'PUT', `/api/organizer/events/${ev.id}`, { ...body('Edited after'), start_date: ev.start_date, end_date: ev.end_date })).status === 409, 'a cancelled event cannot be edited');
+    const mine = (await call(guest, 'GET', '/api/bookings')).json.bookings.find((x) => x.event.id === ev.id);
+    ok(mine?.booking_status === 'cancelled' && mine.event.cancelled === true, 'the guest’s booking is cancelled and says why');
+
+    const inbox = (await call(guest, 'GET', '/api/notifications')).json;
+    const note = inbox.notifications.find((n) => n.kind === 'event_cancelled');
+    ok(note && note.read === false && note.url === `/events/${ev.id}` && note.body.includes('The venue flooded.'), 'the guest is told in Notifications, with the reason and a link');
+    ok((await call(guest, 'GET', '/api/notifications/unread')).json.unread >= 1 && (await call(other, 'GET', '/api/notifications')).json.notifications.every((n) => n.kind !== 'event_cancelled'), 'only the booked guest is told, and the bell has a count');
+    ok((await call(other, 'POST', '/api/notifications/read', { ids: [note.id] })).json.marked === 0 && (await call(guest, 'GET', '/api/notifications')).json.notifications.find((n) => n.id === note.id).read === false, 'one person cannot mark another’s messages as read');
+    ok((await call(guest, 'POST', '/api/notifications/read', { ids: [note.id] })).status === 200 && (await call(guest, 'GET', '/api/notifications')).json.notifications.find((n) => n.id === note.id).read === true, 'a message can be marked as read');
+    ok((await call(anon, 'GET', '/api/notifications')).status === 401, 'notifications need an account');
+
+    const moved = await mk('v10 move me', 7);
+    await call(guest, 'POST', `/api/events/${moved.id}/bookings`, { tickets: 1 });
+    ok((await call(host, 'PUT', `/api/organizer/events/${moved.id}`, { ...body('v10 move me', 7, 'Mombasa Road, Nairobi'), start_date: moved.start_date, end_date: moved.end_date })).status === 200, 'the host moves the event to another place');
+    const log = (await call(anon, 'GET', `/api/events/${moved.id}`)).json.event.changes.filter((c) => c.kind === 'updated');
+    ok(log?.length === 1 && log[0].changes.location?.to === 'Mombasa Road, Nairobi' && log[0].changes.location?.from === 'Nairobi', 'the change is logged for everyone: what it was and what it is now');
+    ok((await call(guest, 'GET', '/api/notifications')).json.notifications.some((n) => n.kind === 'event_changed'), 'the booked guest is told about the move');
+
+    const prefs = (await call(guest, 'GET', '/api/notifications/preferences')).json;
+    ok(prefs.preferences.news_in_app === true && prefs.preferences.tickets_whatsapp === false && prefs.channels.whatsapp.enabled === false, 'preferences start with new-event news on and WhatsApp off');
+    ok((await call(guest, 'PUT', '/api/notifications/preferences', { news_in_app: false })).json.preferences.news_in_app === false, 'a preference can be changed');
+    const wa = await call(guest, 'PUT', '/api/notifications/preferences', { tickets_whatsapp: true, whatsapp_number: '+254712345678', whatsapp_consent: true });
+    ok(wa.status === 409 && wa.json.code === 'whatsapp_unavailable', 'WhatsApp cannot be turned on while the site has it switched off');
+    ok((await call(guest, 'POST', '/api/notifications/push', { endpoint: 'https://push.example.com/x', keys: { p256dh: 'p'.repeat(30), auth: 'a'.repeat(16) } })).json.code === 'push_unavailable', 'browser push says so when the server has no keys');
+    const cfg = (await call(anon, 'GET', '/api/notifications/config')).json;
+    ok(cfg.push.enabled === false && cfg.push.public_key === null && cfg.whatsapp.enabled === false, 'the public config shows both channels off and exposes no key');
+
+    const sw = await anon.request.get(BASE + '/sw.js');
+    ok(sw.status() === 200 && /javascript/.test(sw.headers()['content-type']) && sw.headers()['cache-control'] === 'no-cache', 'the service worker is served as JavaScript and is never cached');
+    const nPage = await anon.request.get(BASE + '/notifications');
+    ok(nPage.status() === 200 && (await nPage.text()).includes('<title>Notifications | digi</title>'), 'the Notifications page is served');
+    ok((await (await anon.request.get(BASE + '/robots.txt')).text()).includes('Disallow: /notifications'), 'robots.txt keeps Notifications out of search');
+    const jsonLd = (await (await anon.request.get(`${BASE}/events/${ev.id}`)).text());
+    ok(jsonLd.includes('EventCancelled') && jsonLd.includes('Cancelled:'), 'search engines are told the event is cancelled');
+    for (const c of [anon, guest, host, other]) await c.close();
+  }
+
   await b.close();
   console.log(fails ? `\n${fails} FAILED` : '\nALL PASS');
   process.exit(fails ? 1 : 0);

@@ -20,15 +20,15 @@ tickets. Admins approve hosts and choose what is featured.
 5. [Sign-in, payments and door staff](#5-sign-in-payments-and-door-staff)
 6. [Roles and the admin area](#6-roles-and-the-admin-area)
 7. [Hosts, following, Featured and the home lists](#7-hosts-following-featured-and-the-home-lists)
-8. [The front end](#8-the-front-end)
-9. [API](#9-api)
-10. [Security](#10-security)
-11. [Tests and checks](#11-tests-and-checks)
-12. [Deploying](#12-deploying)
-13. [Troubleshooting](#13-troubleshooting)
-14. [Known limits and what is next](#14-known-limits-and-what-is-next)
-15. [Licences and credits](#15-licences-and-credits)
-
+8. [Notifications, cancelled events and refunds](#8-notifications-cancelled-events-and-refunds)
+9. [The front end](#9-the-front-end)
+10. [API](#10-api)
+11. [Security](#11-security)
+12. [Tests and checks](#12-tests-and-checks)
+13. [Deploying](#13-deploying)
+14. [Troubleshooting](#14-troubleshooting)
+15. [Known limits and what is next](#15-known-limits-and-what-is-next)
+16. [Licences and credits](#16-licences-and-credits)
 ---
 
 ## 1. Quick start (demo mode)
@@ -76,7 +76,8 @@ Event-Time/
 │   │   ├── server.js, app.js    start-up, security headers, static files, route mounting
 │   │   ├── config.js            reads settings from the environment
 │   │   ├── routes/              the API: auth, events, bookings, payments, organizer, door, staff,
-│   │   │                        admin, application, hosts, follows, home, saved, profile, pages
+│   │   │                        admin, application, hosts, follows, home, saved, profile, notifications, pages
+│   │   ├── notify/              web push, the WhatsApp adapter and the notifier that sends what the database queued
 │   │   ├── store/               memory.js (demo), supabase.js (live), seed.js (demo data), index.js
 │   │   ├── middleware/          session (cookies) and roles (host/admin checks)
 │   │   ├── pages.js             assembles each HTML page (header, footer, SEO tags, sitemap)
@@ -84,7 +85,7 @@ Event-Time/
 │   │   │   validation.js, categories.js, errors.js
 │   └── test/                  server tests (node:test) and test/sql (the real SQL, run in PGlite)
 ├── frontend/                  the site: no build step
-│   ├── *.html                 one file per page (see section 8)
+│   ├── *.html                 one file per page (see section 9)
 │   ├── partials/              head.html, header.html, footer.html: shared by every page
 │   ├── css/                   tokens (themes), app (components), organizer, account, plan, community, motion, fx
 │   ├── js/
@@ -96,8 +97,9 @@ Event-Time/
 │   │   ├── motion/            GSAP and the smaller effects; loads only when motion is allowed
 │   │   ├── pages/             one script per page
 │   │   └── vendor/gsap/       licence notice (the library itself is served from node_modules)
+│   ├── sw.js                  the service worker that shows browser notifications (served from the site root)
 │   └── assets/                fonts, icons.svg, favicon, app icons and the web manifest
-└── tools/                     browser checks and the contrast audit (section 11)
+└── tools/                     browser checks and the contrast audit (section 12)
 ```
 
 How a page is built: each `frontend/*.html` holds `<!--PARTIAL:head-->`, `<!--PARTIAL:header-->` and
@@ -126,6 +128,8 @@ anywhere in this project (it is not needed). The settings:
 | `IMAGE_HOSTS` | Extra hosts event and host photos may come from, comma-separated (`*.example.com` allows sub-domains). Photos uploaded on the site and in your Supabase Storage always work. |
 | `SUPPORT_EMAIL` | Shown on the Help page under "Still stuck?". Empty shows none. |
 | `GOOGLE_SIGNIN` | `0` hides the Google button, `1` always shows it. Empty: shown when Google is on in Supabase. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Browser notifications (section 8). Both keys or neither; the private key is server only. The subject comes from `SUPPORT_EMAIL` or an https `PUBLIC_URL` when empty. |
+| `WHATSAPP` (`on`), `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE`, `WHATSAPP_TEMPLATE_LANG`, `WHATSAPP_API_VERSION` | WhatsApp messages (section 8). Off unless `WHATSAPP=on`; then the first three are required or the server will not start. |
 
 ---
 
@@ -134,7 +138,8 @@ anywhere in this project (it is not needed). The settings:
 1. **Run the SQL.** Supabase → *SQL Editor* → paste all of `backend/sql/supabase-setup.sql` → **Run**. It is safe to
    run again and never deletes events, bookings or users. It creates what is missing: booking codes (`ENT-7K3QWM`),
    check-in, atomic booking (no overselling), organizer functions, the roles tables (`user_roles`,
-   `organizer_applications`, `admin_audit`), host profiles, saved events, follows and featured events, row-level
+   `organizer_applications`, `admin_audit`), host profiles, saved events, follows and featured events, cancelled events,
+   the change log, notifications and their preferences, push subscriptions and the delivery queue, row-level
    security, and a public `event-images` bucket (5 MB; JPG, PNG, WebP). Everyone who already owns an event becomes a host
    so nothing is locked. If Lovable manages the project, run it in the SQL editor and tell Lovable afterwards, because
    Lovable may regenerate the schema.
@@ -152,7 +157,11 @@ anywhere in this project (it is not needed). The settings:
 7. **Create your first event.** Register, open **Organize**, press **Create an event**. A host manages only their own events.
 
 **Upgrading.** Replace the project files, keep your `backend/.env`, run `npm install` in `backend/` and run
-`supabase-setup.sql` again. This release has **no database changes** compared with the previous one.
+`supabase-setup.sql` again. **This release changes the database** (section 8): it adds two columns to `events`
+(`cancelled_at`, `cancel_reason`), five tables (`event_changes`, `notifications`, `notification_preferences`,
+`push_subscriptions`, `notification_deliveries`) and the functions that use them. Nothing is dropped or rewritten and no event,
+booking or user is touched. Until you run it the site keeps working as before (events and bookings load without the new
+columns, with a warning in the server log); the cancel button, the bell and the preferences answer "not switched on yet".
 
 **Images from other sites.** Event and host photos may only come from this site, your Supabase Storage or `IMAGE_HOSTS`.
 A link already saved from another site is left alone but **will not display** until its host is listed. To see which
@@ -284,7 +293,86 @@ with or without `ENT-` in any case.
 
 ---
 
-## 8. The front end
+## 8. Notifications, cancelled events and refunds
+
+**What guests get.** A bell in the header (signed in) with the number of unread messages, and a **Notifications** page
+(`/notifications`) with the list, "Mark all as read" and the preferences. Messages are written by the database in the same
+step as the change they describe, so they can't be forgotten or faked by the page:
+
+| Message | Sent to | When |
+| --- | --- | --- |
+| `event_cancelled` | Each guest with a confirmed or pending booking | The host cancels the event |
+| `event_changed` | Each guest with a confirmed or pending booking | The host changes the start, end or place (a new title or description does not notify) |
+| `refund_sent` | The guest | The host marks a refund as sent |
+| `request_decided` | The applicant | An admin approves or declines a host request |
+| `host_new_event` | Followers of that host (if their "new events" choice is on) | The host creates an event |
+
+Messages are kept 90 days. Everything always appears in the list and the bell; the preferences only add a message on a phone
+or computer.
+
+**Cancelling an event (hosts).** In **Organize**, open the event and choose **Cancel event**. The host must write a reason
+(up to 500 characters) that guests read. Then, in one database step (`organizer_cancel_event`): the event is marked cancelled,
+every booking that has not been checked in is cancelled, paid bookings go on the host's refund list, the event leaves Featured,
+the change is logged and each guest is notified. Guests already checked in are left alone. Cancelling cannot be undone, a
+cancelled event cannot be edited, and the database refuses to book it (`EVENT_CANCELLED`). Only that function can set the
+cancelled flag: the website's own database role is blocked from writing it directly. The event page stays up with a banner, the
+reason and the change log, so old links and bookmarks explain themselves; cancelled events are left out of the public lists,
+Trending, Featured and the host directory, and the page's search data says the event is cancelled.
+
+**Refunds are still tracked, not sent.** digi never moves money. A guest who paid sees "The host still has to send your money
+back" in **My bookings** until the host sends it from their own payment account and ticks it off on the event's refund list;
+then the guest is notified and sees "refund sent". A payment that arrives after an event was cancelled is put on the refund list
+too, never turned into a ticket.
+
+**Changed events.** A change of date, time or place is logged (what it was, what it is now, when) and shown to everyone as
+**What has changed** on the event page. Booked guests are notified and keep their booking.
+
+**Preferences** (`/notifications`, `GET|PUT /api/notifications/preferences`): ticket updates by browser notification (on by
+default once a device is turned on), new events from followed hosts in the list (on) and by browser notification (off), and
+WhatsApp (off, see below).
+
+### Browser notifications (web push)
+
+Off until you give the server a key pair. Create one once and paste it into `backend/.env`:
+
+```bash
+cd backend && npx web-push generate-vapid-keys
+# VAPID_PUBLIC_KEY=...   VAPID_PRIVATE_KEY=...   (VAPID_SUBJECT is taken from SUPPORT_EMAIL or an https PUBLIC_URL, or set it)
+```
+
+Keep the private key secret and do not change the pair later: browsers that agreed with the old key stop receiving. With no keys
+the site says so on the Notifications page and still works. A guest turns notifications on per browser (the browser asks for
+permission); each account keeps its five newest browsers. `frontend/sw.js` shows the message and opens the right page; it
+caches nothing. A browser that has forgotten the site (the push service answers 404 or 410) is removed automatically.
+
+### WhatsApp (switched off)
+
+The adapter is built, tested against a pretend Meta service, and **off by default**. It sends one approved Meta Cloud API
+template with a single text slot, only to people who added a number and agreed on the Notifications page, and only for ticket
+updates (an event cancelled or moved, a refund sent), never for new-event news or ads. To switch it on you need a Meta business account, a phone number id, a permanent token and an approved
+template, then in `backend/.env`:
+
+```
+WHATSAPP=on
+WHATSAPP_TOKEN=...  WHATSAPP_PHONE_NUMBER_ID=...  WHATSAPP_TEMPLATE=...   (WHATSAPP_TEMPLATE_LANG=en, WHATSAPP_API_VERSION=v21.0)
+```
+
+If `WHATSAPP=on` with anything missing, the server refuses to start and names what is missing, so it can never look on while
+doing nothing. While it is off, the page says so, shows no number box, and the API answers `409 whatsapp_unavailable`. Turning
+a guest's WhatsApp choice off deletes their number and consent. **Not done:** the number is not confirmed with a code, so
+someone could type a number that is not theirs; add a verification step before relying on it.
+
+### How delivery works without a service-role key
+
+The database queues each push or WhatsApp message (`notification_deliveries`). When a host or admin acts, **that same request**
+collects only the queue entries for the messages it caused (`claim_my_deliveries`), sends them, and reports back
+(`finish_my_delivery`). No background worker and no secret key. The consequence: a message is sent when its cause happens, and a
+send that fails is recorded, not retried by a timer. Reminders ("your event is tomorrow") would need a scheduled job and are not
+built.
+
+---
+
+## 9. The front end
 
 ### Pages
 
@@ -295,6 +383,7 @@ with or without `ENT-` in any case.
 | `/about`, `/help` | About, Help (FAQ in native `<details>`) | `pages/info.js` |
 | `/login`, `/register`, `/forgot`, `/reset-password`, `/auth/callback` | Sign-in family | `pages/login.js` … |
 | `/profile`, `/bookings`, `/plan`, `/become-organizer` | Account | `pages/profile.js` … |
+| `/notifications` | Messages and how to be told (signed in) | `pages/notifications.js` |
 | `/organize`, `/organize/new`, `/organize/events/:id`, `/organize/events/:id/edit`, `/organize/profile` | Host area | `pages/organize*.js` |
 | `/door`, `/door/events/:id`, `/staff/accept` | Door and staff | `pages/door*.js`, `staff-accept.js` |
 | `/payment/return`, `/pay/demo` | Payment result, practice checkout | `pages/payment-return.js`, `pay-demo.js` |
@@ -367,25 +456,26 @@ Only the landing page loads GSAP, and only when motion is on (self-hosted, v3.15
 
 ---
 
-## 9. API
+## 10. API
 
 All JSON, snake_case. Errors look like `{detail, code, fields}`.
 
 | Area | Endpoints |
 | --- | --- |
-| Public | `GET /api/events` (`?category=`), `GET /api/events/:id`, `GET /api/hosts`, `GET /api/hosts/:id`, `GET /api/home` |
+| Public | `GET /api/events` (`?category=`), `GET /api/events/:id` (with `cancelled`, `cancel_reason` and the change log), `GET /api/hosts`, `GET /api/hosts/:id`, `GET /api/home` |
 | Auth | `POST /api/auth/register \| login \| logout \| reset \| reset/confirm \| session`, `GET /api/auth/me \| providers \| google` |
 | Account (signed in) | `GET /api/application`, `POST /api/application`, `GET\|PUT /api/profile`, `POST\|DELETE /api/profile/picture`, `POST /api/profile/password`, `POST /api/profile/email` |
 | Saved and following | `GET /api/saved`, `PUT\|DELETE /api/saved/:id`; `GET /api/follows`, `PUT\|DELETE /api/follows/:hostId` |
+| Notifications (signed in) | `GET /api/notifications/config` (public: is push or WhatsApp on), `GET /api/notifications` (`?limit=`), `GET /api/notifications/unread`, `POST /api/notifications/read {ids \| all}`, `GET\|PUT /api/notifications/preferences`, `POST\|DELETE /api/notifications/push` |
 | Guest | `GET /api/bookings`, `POST /api/events/:id/bookings {tickets}` (a paid event answers `{booking, payment: {url}}`), `POST /api/bookings/:id/pay`, `POST /api/bookings/:id/cancel`, `GET /api/bookings/:id/qr.svg` |
 | Payments | `POST /api/payments/verify`, `POST /api/payments/paystack/webhook` (signed), `GET\|POST /api/payments/demo/:reference` (demo only) |
-| Host (host or admin, own events) | `GET /api/organizer/summary`, `GET\|POST /api/organizer/events`, `GET\|PUT\|DELETE /api/organizer/events/:id`, `…/attendees`, `…/attendees.csv`, `…/refunds`, `POST …/refunds/:reference/refunded`, `…/staff`, `…/staff/invites`, `POST /api/organizer/images` (raw image body), `GET\|PUT\|DELETE /api/organizer/profile` |
+| Host (host or admin, own events) | `GET /api/organizer/summary`, `GET\|POST /api/organizer/events`, `GET\|PUT\|DELETE /api/organizer/events/:id`, `POST …/cancel {reason}`, `…/attendees`, `…/attendees.csv`, `…/refunds`, `POST …/refunds/:reference/refunded`, `…/staff`, `…/staff/invites`, `POST /api/organizer/images` (raw image body), `GET\|PUT\|DELETE /api/organizer/profile` |
 | Door (host or that event's staff) | `GET /api/door/events`, `GET /api/door/events/:id`, `…/guests`, `POST …/check-in {code \| booking_id}`, `DELETE …/check-in/:bookingId`; `POST /api/staff/preview \| accept` |
 | Admin | `GET /api/admin/overview \| applications \| users \| activity \| featured`, `POST /api/admin/applications/:id/review`, `POST /api/admin/users/:id/role`, `POST /api/admin/events/:id/featured` |
 
 ---
 
-## 10. Security
+## 11. Security
 
 - Passwords are handled by Supabase Auth; sessions are httpOnly cookies; writes are checked against the site's own origin.
 - A strict Content-Security-Policy: no inline scripts or styles; images only from the site, `data:`, your Supabase origin and `IMAGE_HOSTS`.
@@ -394,19 +484,25 @@ All JSON, snake_case. Errors look like `{detail, code, fields}`.
 - Every host action checks ownership in the server **and** in the database (row-level security and database functions).
 - Roles cannot be self-assigned; admins exist only through the SQL function. Payments are confirmed with Paystack before a seat
   is given, the database refuses paid bookings without a confirmed payment, and the CSV neutralises cells that start with `= + - @`.
+- Cancelling is a database function that checks the caller owns the event; the website's database role cannot set the cancelled
+  flag any other way, and a cancelled event cannot be booked, held or edited. Notification tables are private: a guest reads only
+  their own messages, and push endpoints (private addresses) and WhatsApp numbers are never readable from the browser.
+- WhatsApp is off unless fully configured, sends only to people who gave a number and consent, and the number and consent are
+  deleted when they switch it off. The service worker opens only addresses on this site.
 - No service-role key is used anywhere; privileged work runs in `SECURITY DEFINER` SQL functions that check the caller.
 - If the server cannot tell who is signed in (a busy server or a dropped connection), the page asks again a couple of times and
   does not remember a guess as "signed out".
 
 ---
 
-## 11. Tests and checks
+## 12. Tests and checks
 
 ```bash
 cd backend
 npm test            # server tests (node:test): sign-up, events, bookings and capacity, payments, QR, door staff,
                     # organizer, photos, CSV, permissions, categories, saved, host profiles, follows, Featured,
-                    # Trending, For you, Near you, image sources, the live ticket, Plan my week, Surprise me
+                    # Trending, For you, Near you, image sources, the live ticket, Plan my week, Surprise me,
+                    # cancelling events, refunds, the notification centre, push and WhatsApp (with fake services)
 npm run test:sql    # the real supabase-setup.sql run in an in-memory Postgres (PGlite), twice, with and without
                     # an existing Lovable-style schema (takes about two minutes)
 npm run smoke       # read-only check of YOUR Supabase project (after filling .env)
@@ -414,7 +510,8 @@ npm run smoke       # read-only check of YOUR Supabase project (after filling .e
 # browser checks, from the project root, against a freshly started demo server:
 pip install playwright && playwright install chromium
 cd backend && PORT=8010 npm start &
-python3 tools/check_ui.py          # organizer, home, event and host pages, guest and payment flows, then every page
+python3 tools/check_ui.py          # organizer, home, event and host pages, guest and payment flows, a host cancelling an
+                                   # event and what the guest then sees (bell, Notifications, My bookings), then every page
                                    # in 2 appearances x 3 screen sizes: no sideways scroll, no text under 12.8px,
                                    # 44px tap targets, no console errors.  SHOTS=/tmp/shots saves a screenshot of each
 python3 tools/check_contrast.py    # colour contrast in both appearances
@@ -425,11 +522,11 @@ npm i -g playwright && BASE=http://localhost:8010 node tools/check_features.cjs 
 The browser checks create their own demo events and guests and pace themselves: the API allows 300 calls a minute and sign-ups
 30 per 15 minutes, so restart the demo server before each run.
 
-**Last full run (this version):** 20 December 2026, on the finished project. `npm test` **304 of 304** pass; `npm run test:sql` **212 of 212**; `check_ui.py` **879 of 879** (0 failing); `check_features.cjs` **120 of 120**; `check_approve.mjs` **10 of 10**; `check_contrast.py` passes (lowest ratio 4.51 in Zero-G, 4.62 in Daylight). `check_ui.py` also loads every page in both appearances at desktop, tablet and phone widths.
+**Last full run (this version):** 22 December 2026, on the finished project. `npm test` **330 of 330** pass; `npm run test:sql` **252 of 252**; `check_ui.py` **967 of 967** (0 failing); `check_features.cjs` **149 of 149**; `check_approve.mjs` **10 of 10**; `check_contrast.py` passes (lowest ratio 4.51 in Zero-G, 4.62 in Daylight). `check_ui.py` also loads every page, the cancelled event and the Notifications page included, in both appearances at desktop, tablet and phone widths.
 
 ---
 
-## 12. Deploying
+## 13. Deploying
 
 Host the `backend` folder on any Node host (Render, Railway, Fly.io, a VPS). Start command `npm start`. Set
 `NODE_ENV=production`, `PUBLIC_URL=https://your-domain`, and `TRUST_PROXY=1` behind a proxy. Put the same address in Supabase
@@ -439,41 +536,104 @@ test payment (section 5).
 
 ---
 
-## 13. Troubleshooting
+## 14. Troubleshooting
 
 | You see | Do this |
 | --- | --- |
 | Hosts see "not switched on yet, run the latest database setup" | Run `backend/sql/supabase-setup.sql` (section 4). |
 | An old event's picture is blank | Its image host is not allowed. Add it to `IMAGE_HOSTS` (query in section 4). |
 | A host has no Approved badge | Admin → People → **Mark approved**. |
-| "Too many requests" while testing | The limits in section 10. Wait, or restart the demo server. |
+| "Too many requests" while testing | The limits in section 11. Wait, or restart the demo server. |
 | The page has no particles | Calm motion is on, or the device asks for reduced motion: you get one still frame by design. |
 | `npm start` says Node is too old | Install Node 22 or newer. |
 | The camera scanner will not open | It needs https and camera permission; typing the code always works. |
+| The Cancel event button, the bell or the preferences say "not switched on yet" | Run the latest `backend/sql/supabase-setup.sql` (section 4); this release added tables and functions. |
+| The Notifications page says browser notifications aren't switched on for this site | The server has no `VAPID_*` keys (section 8). Messages still appear in the list and the bell. |
+| The server will not start and names `WHATSAPP_…` | `WHATSAPP=on` needs its token, phone number id and template. Remove `WHATSAPP=on` to switch it off. |
+| A guest enabled browser notifications and gets none | The browser must allow notifications for the site and be the one they turned it on in; a changed VAPID key pair also invalidates earlier sign-ups, so they need to turn it on again. |
 | Forgot-password email never arrives | Supabase's built-in sender is limited; set up SMTP. In demo mode read the link in the terminal. |
 
 ---
 
-## 14. Known limits and what is next
+## 15. Known limits and what is next
 
 **Not verified here.** The server and SQL are tested against a fake Supabase client and the real SQL in an in-memory
 Postgres, **never against your live project**: run `npm run smoke`, run the SQL, make your first admin and approve one request
 before relying on it. Payments are tested against a pretend Paystack. The QR scanner was tested with a fake camera and Google
 sign-in with a pretend Google. Not checked: a real screen-reader pass, Safari and Firefox rendering, low-end phone speed.
 
+**Notifications (v10) were tested with pretend services.** Web push and WhatsApp were exercised against fake senders and a
+pretend Meta endpoint, never against a real push service, a real Meta account or a real phone, and the new screens were checked
+in Chromium only. Send yourself a real push before relying on it.
+
 **By design.** Refunds are tracked, not sent. **Near you** is a word match, not a map (events have a place name, not
 coordinates). **Featured** is curated by an admin (six at most). Events without a photo get generated artwork, one style per
-category. Nobody is emailed when a host request is decided; the answer shows on **Become a host**.
+category. Nobody is emailed when a host request is decided; the answer shows on **Become a host** and in Notifications.
+Messages go out when their cause happens (section 8), so there are **no scheduled reminders**. A cancelled event cannot be
+restored (create a new one). A WhatsApp number is not verified by a code. Door check-in does not special-case a cancelled
+event: cancelling cancels every booking that is not already checked in, so there is nothing left to scan.
 
-**Next (v10).** In-app notifications with preferences, browser push (web-push and VAPID), a WhatsApp adapter that stays off
-until credentials exist and messages only people who agreed, and cancelling or changing an event with refund tracking.
+**Next.** Reminders before an event (needs a scheduled job, which this project does not run yet), a code to confirm WhatsApp
+numbers, restoring a cancelled event, interactive maps, and a real-device pass (Safari, Firefox, a screen reader).
 
 ---
 
-## 15. Licences and credits
+## 16. Licences and credits
 
 Fonts: Unbounded and Manrope (SIL Open Font License, texts in `frontend/assets/fonts/`). Animation: GSAP 3.15.1 (free "no charge"
 licence, notice in `frontend/js/vendor/gsap/NOTICE.txt`). QR reading: jsQR; QR drawing: qrcode. The particle field and the circular
 carousel are re-implementations from the prop lists of the supplied components, not their original source. The original
 project was a Lovable build (TanStack Start, React, Tailwind) that this version replaced with plain HTML, CSS and JavaScript
 and a Node and Supabase back end.
+
+
+## Stage 09 — Organizer finances and payout controls
+
+Stage 09 adds an organizer financial summary based on verified `ent_payments` rows, an immutable per-payment commission snapshot, a configurable platform commission, M-Pesa payout requests, and an admin review workflow. Payout destinations are stored in a table with no direct client grants; API responses expose only the last four digits. Payout requests reserve available balances, and outstanding refund liabilities reduce the available amount.
+
+### Database migration
+
+After the existing `backend/sql/supabase-setup.sql` has been applied, run `backend/sql/stage-09-financials.sql` in the Supabase SQL editor. This creates the protected payout table and the security-definer RPC functions. Do not run this migration before the base setup.
+
+### Financial configuration
+
+Set `PLATFORM_COMMISSION_BPS` only after Digi has decided its commercial commission. Basis points are used to avoid floating-point percentage ambiguity: `100` = 1%, `500` = 5%, `1000` = 10%. The default is `0`; no commission rate is assumed by this build.
+
+Generate a separate random secret of at least 32 characters, set it as `FINANCE_DB_SECRET` in `backend/.env`, and run `select public.ent_set_finance_secret('THE_SAME_SECRET');` in the Supabase SQL editor. Never commit or share the secret. Keep `PAYOUTS_ENABLED=0` until the migration and secret are configured. Only then may it be changed to `PAYOUTS_ENABLED=1`.
+
+### Important settlement limitation
+
+Stage 09 records payout requests, approvals, rejections, and the external M-Pesa transaction reference after an administrator has manually sent the money. It does not initiate M-Pesa B2C or Paystack transfers. The admin interface deliberately says **Record manual payment** and requires a transaction reference; it must only be used after a real transfer succeeds. Automated payouts require a separate provider integration, credentials, callback verification, reconciliation, and operational approval.
+
+Existing paid transactions created before Stage 09 have no commission snapshot and are treated as legacy revenue with zero recorded commission. New verified payments capture the configured rate once; later changes to the rate do not rewrite those snapshots.
+
+
+## Stage 10 — Refund settlement and reconciliation
+
+Stage 10 strengthens the existing organizer refund workflow. Before a refund can be marked complete, the organizer must record the settlement channel (`paystack`, `mpesa`, `bank`, or `other`) and the external refund/transfer reference. The database stores an immutable refund record with the payment reference, amount, method, settlement reference, timestamp, and optional note. Organizers can review the latest 100 completed refund records for each event.
+
+### Database migration
+
+Run `backend/sql/stage-10-refunds.sql` in the Supabase SQL editor only after both `backend/sql/supabase-setup.sql` and `backend/sql/stage-09-financials.sql`. The migration creates a protected ledger and two organizer-only RPCs. It does not send or reverse money. Keep using the original Paystack/M-Pesa/bank channel to send the refund first; only then record its settlement reference in Digi.
+
+The migration preserves the existing pending-refund list and the legacy refund RPC for compatibility. Direct client access to the refund ledger is revoked; reads and writes go through the authenticated, event-ownership-checked functions. Duplicate external settlement references are rejected.
+
+### Operational rule
+
+A refund is not considered sent merely because it is recorded in Digi. The organizer must first complete the refund in the payment provider or bank, then enter the provider/bank reference. Keep the matching receipt for reconciliation. Automated refunds, provider callbacks, and chargeback handling are not included in this stage.
+
+
+## Stage 11 — Event performance reports
+
+Each event card in the organizer dashboard now includes a **Performance report** download. The organizer-only analytics endpoint provides bookings, tickets sold, confirmed-booking revenue, check-ins, attendance rate and daily sales. The CSV contains aggregate metrics only and does not export attendee personal data. No database migration is required. See `STAGE-11-NOTES.md`.
+
+## Stage 12 — Event promotion kit
+
+The organizer's event-management page includes a promotion kit with editable caption drafts for Instagram/Facebook, WhatsApp and LinkedIn. Hosts can copy each draft, open WhatsApp with an invite prefilled, or download all copy as a text file. Captions use the event's saved title, description, date, time, location and public URL. This is a copy-generation aid only: Digi does not publish, schedule, or pay to promote posts. No database migration or new credentials are required. See `STAGE-12-NOTES.md`.
+
+
+## Stage 13 — Customer event discovery filters
+
+The public discovery page now supports client-side date filters (today, this weekend, and next 7 days), free/paid entry filters, and price sorting. Search, category selection, and filter state are reflected in shareable URL query parameters. Filtering and sorting reuse the existing event cards so saved-event controls and card state are retained. No database migration or new dependency is required.
+
+The Stage 10 refund settlement tests were also brought into line with the required settlement request body.

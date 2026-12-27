@@ -83,6 +83,30 @@
         </div>
         <p class="results-note" id="results-note" aria-live="polite"></p>
       </div>
+      <div class="discovery-filters" role="group" aria-label="Refine event results">
+        <label class="discovery-filter"><span>When</span>
+          <select class="input" id="filter-when" aria-label="Filter events by date">
+            <option value="any">Any date</option>
+            <option value="today">Today</option>
+            <option value="weekend">This weekend</option>
+            <option value="week">Next 7 days</option>
+          </select>
+        </label>
+        <label class="discovery-filter"><span>Entry</span>
+          <select class="input" id="filter-price" aria-label="Filter events by price">
+            <option value="all">Any price</option>
+            <option value="free">Free events</option>
+            <option value="paid">Paid events</option>
+          </select>
+        </label>
+        <label class="discovery-filter"><span>Sort by</span>
+          <select class="input" id="filter-sort" aria-label="Sort event results">
+            <option value="soonest">Soonest first</option>
+            <option value="price-low">Lowest price</option>
+            <option value="price-high">Highest price</option>
+          </select>
+        </label>
+      </div>
       <div class="grid-events" id="grid"></div>
       <div id="grid-state"></div>
       <!--SEO:NOSCRIPT-->

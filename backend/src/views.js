@@ -20,6 +20,8 @@ export function eventView(row, taken) {
     price: Number(row.price),
     spots_left: spotsLeft,
     sold_out: known && spotsLeft === 0,
+    cancelled: row.cancelled_at != null,
+    cancel_reason: row.cancelled_at != null ? (row.cancel_reason ?? null) : null,
   };
 }
 
@@ -35,6 +37,8 @@ export function bookingView(b, event) {
     checked_in_at: b.checked_in_at ?? null,
     // Only a booking that is waiting for payment has a countdown.
     hold_expires_at: b.booking_status === 'pending' ? (b.hold_expires_at ?? null) : null,
+    // 'due' while the host still has to send the money back, 'refunded' once they have (listMine fills this in).
+    refund: b.refund ?? null,
     event: event && {
       id: event.id,
       title: event.title,
@@ -43,6 +47,8 @@ export function bookingView(b, event) {
       end_date: event.end_date,
       location: event.location ?? null,
       image_url: event.image_url ?? null,
+      cancelled: event.cancelled_at != null,
+      cancel_reason: event.cancelled_at != null ? (event.cancel_reason ?? null) : null,
     },
   };
 }
@@ -181,5 +187,27 @@ export function hostCardView(r) {
     upcoming: Number(r.upcoming ?? 0),
     followers: Number(r.followers ?? 0),
     approved: Boolean(r.approved),
+  };
+}
+
+/** One line of an event's public change log: what moved, or that it was cancelled. */
+export function changeView(r) {
+  return { id: Number(r.id), kind: r.kind, changed_at: r.changed_at, changes: r.changes ?? {}, reason: r.reason ?? null };
+}
+
+export function notificationView(r) {
+  return { id: Number(r.id), kind: r.kind, title: r.title, body: r.body ?? '', url: r.url ?? null, event_id: r.event_id ?? null, created_at: r.created_at, read: r.read_at != null };
+}
+
+/** The person's own notification choices. The number is theirs, so it is sent back to them in full. */
+export function prefsView(r) {
+  return {
+    tickets_push: Boolean(r.tickets_push),
+    news_in_app: Boolean(r.news_in_app),
+    news_push: Boolean(r.news_push),
+    tickets_whatsapp: Boolean(r.tickets_whatsapp),
+    whatsapp_number: r.whatsapp_number ?? null,
+    whatsapp_consent_at: r.whatsapp_consent_at ?? null,
+    push_devices: Number(r.push_devices ?? 0),
   };
 }

@@ -112,6 +112,8 @@ alter table public.events   add column if not exists created_at timestamptz not 
 alter table public.bookings add column if not exists code text;
 alter table public.bookings add column if not exists checked_in_at timestamptz;
 alter table public.bookings add column if not exists hold_expires_at timestamptz; -- seats held while someone pays
+alter table public.events   add column if not exists cancelled_at timestamptz;     -- set only by organizer_cancel_event
+alter table public.events   add column if not exists cancel_reason text;
 
 -- A booking can be waiting for payment ("pending"). Replace any status check with one that allows it.
 do $status$
@@ -337,6 +339,9 @@ begin
   if ev.end_date < now() then
     raise exception 'EVENT_ENDED' using errcode = 'P0001';
   end if;
+  if ev.cancelled_at is not null then
+    raise exception 'EVENT_CANCELLED' using errcode = 'P0001';
+  end if;
   if ev.price > 0 and public.ent_payments_enabled() then
     raise exception 'PAYMENT_REQUIRED' using errcode = 'P0001';
   end if;
@@ -406,6 +411,9 @@ begin
   end if;
   if ev.end_date < now() then
     raise exception 'EVENT_ENDED' using errcode = 'P0001';
+  end if;
+  if ev.cancelled_at is not null then
+    raise exception 'EVENT_CANCELLED' using errcode = 'P0001';
   end if;
   if ev.price <= 0 then
     raise exception 'PAYMENT_NOT_NEEDED' using errcode = 'P0001';
@@ -538,7 +546,7 @@ begin
   select * into ev from public.events x where x.id = b.event_id for update;
 
   -- Money has arrived. Either the seats can be confirmed, or it is owed back.
-  if b.booking_status = 'confirmed' or ev.end_date < now() or p.amount_subunits <> round(b.total_price * 100)::bigint then
+  if b.booking_status = 'confirmed' or ev.end_date < now() or ev.cancelled_at is not null or p.amount_subunits <> round(b.total_price * 100)::bigint then
     update public.ent_payments set status = 'refund_due', paid_at = now() where reference = p.reference returning * into p;
     return query select b.id, b.booking_status::text, p.status::text;
     return;
@@ -1100,6 +1108,9 @@ begin
     if ev.end_date < now() then
       raise exception 'EVENT_ENDED' using errcode = 'P0001';
     end if;
+    if ev.cancelled_at is not null then
+      raise exception 'EVENT_CANCELLED' using errcode = 'P0001';
+    end if;
     if ev.price > 0 and public.ent_payments_enabled() then
       raise exception 'PAYMENT_REQUIRED' using errcode = 'P0001';
     end if;
@@ -1208,14 +1219,22 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  r     record;
+  title text;
 begin
   perform public.ent_assert_host(_event_id);
   update public.ent_payments p set status = 'refunded'
     from public.bookings b
-   where p.booking_id = b.id and b.event_id = _event_id and p.reference = _reference and p.status = 'refund_due';
+   where p.booking_id = b.id and b.event_id = _event_id and p.reference = _reference and p.status = 'refund_due'
+  returning b.user_id as uid, p.amount_subunits as subunits into r;
   if not found then
     raise exception 'PAYMENT_NOT_FOUND' using errcode = 'P0002';
   end if;
+  select e.title into title from public.events e where e.id = _event_id;
+  perform public.ent_notify(r.uid, 'refund_sent', 'Your refund has been sent',
+    'The host of ' || title || ' sent your refund of KSh ' || trim(to_char(r.subunits / 100.0, 'FM999,999,990')) || '. It can take a little while to reach your account.',
+    '/bookings', _event_id, auth.uid());
 end
 $$;
 
@@ -1542,6 +1561,12 @@ begin
   insert into public.admin_audit (admin_id, action, target_user, detail)
   values (auth.uid(), 'application_' || _decision, app.user_id, jsonb_build_object('application_id', app.id, 'brand_name', app.brand_name));
 
+  perform public.ent_notify(app.user_id, 'request_decided',
+    case when _decision = 'approved' then 'You are now a host on digi' else 'An update on your host request' end,
+    case when _decision = 'approved' then 'Your request was approved. Open Organize to create your first event.'
+         else 'Your request was not approved this time. ' || coalesce(note, '') end,
+    case when _decision = 'approved' then '/organize' else '/become-organizer' end, null, auth.uid());
+
   return next app;
   return;
 end
@@ -1809,11 +1834,11 @@ security definer
 set search_path = public
 as $$
   select p.user_id, p.display_name, p.logo_url,
-         (select count(*)::integer from public.events e where e.organizer_id = p.user_id and e.end_date >= now()) as upcoming,
+         (select count(*)::integer from public.events e where e.organizer_id = p.user_id and e.end_date >= now() and e.cancelled_at is null) as upcoming,
          public.host_follower_count(p.user_id) as followers,
          public.host_is_approved(p.user_id) as approved
     from public.organizer_profiles p
-   where exists (select 1 from public.events e where e.organizer_id = p.user_id and e.end_date >= now())
+   where exists (select 1 from public.events e where e.organizer_id = p.user_id and e.end_date >= now() and e.cancelled_at is null)
    order by 4 desc, 5 desc, lower(p.display_name)
    limit greatest(1, least(coalesce(_limit, 12), 40));
 $$;
@@ -1832,6 +1857,7 @@ as $$
    where b.booking_status = 'confirmed'
      and b.booking_date >= now() - make_interval(days => greatest(1, least(coalesce(_days, 7), 30)))
      and e.end_date >= now()
+     and e.cancelled_at is null
    group by b.event_id
    order by 2 desc
    limit greatest(1, least(coalesce(_limit, 12), 40));
@@ -1855,6 +1881,9 @@ begin
   if _on then
     if ev.end_date < now() then
       raise exception 'EVENT_ENDED' using errcode = 'P0001';
+    end if;
+    if ev.cancelled_at is not null then
+      raise exception 'EVENT_CANCELLED' using errcode = 'P0001';
     end if;
     if not exists (select 1 from public.featured_events where event_id = _event_id)
        and (select count(*) from public.featured_events f join public.events e on e.id = f.event_id where e.end_date >= now()) >= 6 then
@@ -1880,6 +1909,514 @@ grant execute on function public.host_follower_count(uuid)         to anon, auth
 grant execute on function public.host_directory(integer)           to anon, authenticated;
 grant execute on function public.trending_events(integer, integer) to anon, authenticated;
 grant execute on function public.admin_set_featured(uuid, boolean) to authenticated;
+
+-- -------------------------------------------------------------------------------------
+-- 8d. Cancelling and changing events, notifications, browser push and the delivery queue (v10)
+--     Nothing here deletes events, bookings or payments.
+-- -------------------------------------------------------------------------------------
+
+-- A public log of the changes guests care about: the date, the time, the place, and cancellation.
+create table if not exists public.event_changes (
+  id         bigint generated always as identity primary key,
+  event_id   uuid not null references public.events (id) on delete cascade,
+  kind       text not null check (kind in ('updated', 'cancelled')),
+  changed_at timestamptz not null default now(),
+  changed_by uuid references auth.users (id) on delete set null,
+  changes    jsonb not null default '{}',
+  reason     text
+);
+create index if not exists event_changes_event_idx on public.event_changes (event_id, changed_at desc);
+
+-- One person's notification centre. Rows are written only by the database functions below; the owner can read them.
+create table if not exists public.notifications (
+  id         bigint generated always as identity primary key,
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  kind       text not null check (kind in ('event_cancelled', 'event_changed', 'refund_sent', 'request_decided', 'host_new_event')),
+  title      text not null,
+  body       text not null default '',
+  url        text,
+  event_id   uuid references public.events (id) on delete cascade,
+  actor_id   uuid,                       -- whose action caused it: only that person's server call may send the push for it
+  created_at timestamptz not null default now(),
+  read_at    timestamptz
+);
+create index if not exists notifications_user_idx on public.notifications (user_id, created_at desc);
+
+-- What each person wants. Browser push for ticket updates is on once they allow it on a device; everything else is their choice.
+-- WhatsApp is off until the person turns it on, gives a number and confirms it is theirs; the time they agreed is kept.
+create table if not exists public.notification_preferences (
+  user_id               uuid primary key references auth.users (id) on delete cascade,
+  tickets_push          boolean not null default true,
+  news_in_app           boolean not null default true,
+  news_push             boolean not null default false,
+  tickets_whatsapp      boolean not null default false,
+  whatsapp_number       text check (whatsapp_number is null or whatsapp_number ~ '^\+[1-9][0-9]{7,14}$'),
+  whatsapp_consent_at   timestamptz,
+  updated_at            timestamptz not null default now()
+);
+
+-- Browsers that agreed to receive push. Nobody reads this table directly; the endpoint is a private address.
+create table if not exists public.push_subscriptions (
+  id         bigint generated always as identity primary key,
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  endpoint   text not null unique check (endpoint ~ '^https://' and char_length(endpoint) <= 1000),
+  p256dh     text not null check (char_length(p256dh) between 20 and 200),
+  auth       text not null check (char_length(auth) between 8 and 100),
+  user_agent text check (user_agent is null or char_length(user_agent) <= 300),
+  created_at timestamptz not null default now()
+);
+create index if not exists push_subscriptions_user_idx on public.push_subscriptions (user_id);
+
+-- Messages waiting to go out by browser push or WhatsApp. Only the person whose action created them can collect them,
+-- once, through claim_my_deliveries; the site then sends them and reports back with finish_my_delivery.
+create table if not exists public.notification_deliveries (
+  id              bigint generated always as identity primary key,
+  notification_id bigint not null references public.notifications (id) on delete cascade,
+  channel         text not null check (channel in ('push', 'whatsapp')),
+  subscription_id bigint references public.push_subscriptions (id) on delete cascade,
+  target          text,                  -- the WhatsApp number, as agreed at the time
+  status          text not null default 'queued' check (status in ('queued', 'sending', 'sent', 'failed', 'skipped')),
+  claimed_at      timestamptz,
+  sent_at         timestamptz,
+  error           text,
+  created_at      timestamptz not null default now()
+);
+create index if not exists notification_deliveries_queue_idx on public.notification_deliveries (status, id);
+
+alter table public.event_changes            enable row level security;
+alter table public.notifications            enable row level security;
+alter table public.notification_preferences enable row level security;
+alter table public.push_subscriptions       enable row level security;
+alter table public.notification_deliveries  enable row level security;
+revoke all on public.event_changes, public.notifications, public.notification_preferences,
+              public.push_subscriptions, public.notification_deliveries from anon, authenticated;
+grant select on public.event_changes to anon, authenticated;
+grant select on public.notifications to authenticated;
+drop policy if exists ent_event_changes_read on public.event_changes;
+create policy ent_event_changes_read on public.event_changes for select to anon, authenticated using (true);
+drop policy if exists ent_notifications_read on public.notifications;
+create policy ent_notifications_read on public.notifications for select to authenticated using (user_id = (select auth.uid()));
+
+-- Sends one notification to one person, respecting what they chose. Internal: no API role can call it.
+create or replace function public.ent_notify(_user uuid, _kind text, _title text, _body text, _url text, _event_id uuid, _actor uuid)
+returns bigint
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  prefs public.notification_preferences%rowtype;
+  nid   bigint;
+  news  boolean := (_kind = 'host_new_event');
+  push  boolean;
+begin
+  if _user is null then
+    return null;
+  end if;
+  select * into prefs from public.notification_preferences where user_id = _user;
+  if not found then
+    prefs.tickets_push := true; prefs.news_in_app := true; prefs.news_push := false; prefs.tickets_whatsapp := false;
+  end if;
+  if news and not prefs.news_in_app then
+    return null;
+  end if;
+
+  insert into public.notifications (user_id, kind, title, body, url, event_id, actor_id)
+  values (_user, _kind, left(_title, 200), left(coalesce(_body, ''), 1000), _url, _event_id, _actor)
+  returning id into nid;
+  delete from public.notifications where user_id = _user and created_at < now() - interval '90 days';
+
+  push := case when news then prefs.news_push else prefs.tickets_push end;
+  if push then
+    insert into public.notification_deliveries (notification_id, channel, subscription_id)
+    select nid, 'push', s.id from public.push_subscriptions s where s.user_id = _user;
+  end if;
+  if not news and _kind <> 'request_decided' and prefs.tickets_whatsapp and prefs.whatsapp_number is not null and prefs.whatsapp_consent_at is not null then
+    insert into public.notification_deliveries (notification_id, channel, target) values (nid, 'whatsapp', prefs.whatsapp_number);
+  end if;
+  return nid;
+end
+$$;
+
+-- Only the cancel function may set the cancellation columns, and a cancelled event is frozen for hosts.
+create or replace function public.events_guard_cancel()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if current_user in ('anon', 'authenticated') then
+    if new.cancelled_at is distinct from old.cancelled_at or new.cancel_reason is distinct from old.cancel_reason then
+      raise exception 'CANCEL_VIA_FUNCTION' using errcode = '42501';
+    end if;
+    if old.cancelled_at is not null then
+      raise exception 'EVENT_CANCELLED' using errcode = 'P0001';
+    end if;
+  end if;
+  return new;
+end
+$$;
+drop trigger if exists ent_events_guard_cancel on public.events;
+create trigger ent_events_guard_cancel before update on public.events for each row execute function public.events_guard_cancel();
+
+-- When the date, time or place of an event changes: write it to the public log and tell everyone holding a ticket.
+create or replace function public.events_track_changes()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  changes jsonb := '{}'::jsonb;
+  lines   text[] := '{}';
+  b       record;
+  tz      constant text := 'Africa/Nairobi';
+begin
+  if new.cancelled_at is not null or old.cancelled_at is not null then
+    return null;
+  end if;
+  if new.start_date is distinct from old.start_date then
+    changes := changes || jsonb_build_object('start_date', jsonb_build_object('from', old.start_date, 'to', new.start_date));
+    lines := lines || ('Starts ' || to_char(new.start_date at time zone tz, 'Dy DD Mon HH24:MI') || ' (was ' || to_char(old.start_date at time zone tz, 'Dy DD Mon HH24:MI') || ')');
+  end if;
+  if new.end_date is distinct from old.end_date then
+    changes := changes || jsonb_build_object('end_date', jsonb_build_object('from', old.end_date, 'to', new.end_date));
+    lines := lines || ('Ends ' || to_char(new.end_date at time zone tz, 'Dy DD Mon HH24:MI') || ' (was ' || to_char(old.end_date at time zone tz, 'Dy DD Mon HH24:MI') || ')');
+  end if;
+  if new.location is distinct from old.location then
+    changes := changes || jsonb_build_object('location', jsonb_build_object('from', old.location, 'to', new.location));
+    lines := lines || ('Place: ' || coalesce(nullif(new.location, ''), 'not set') || ' (was ' || coalesce(nullif(old.location, ''), 'not set') || ')');
+  end if;
+  if changes = '{}'::jsonb then
+    return null;
+  end if;
+  insert into public.event_changes (event_id, kind, changed_by, changes) values (new.id, 'updated', auth.uid(), changes);
+  if new.end_date >= now() then
+    for b in select distinct bk.user_id from public.bookings bk
+              where bk.event_id = new.id and bk.booking_status in ('confirmed', 'pending') and bk.user_id is distinct from auth.uid()
+    loop
+      perform public.ent_notify(b.user_id, 'event_changed', new.title || ' has changed', array_to_string(lines, E'\n'), '/events/' || new.id, new.id, auth.uid());
+    end loop;
+  end if;
+  return null;
+end
+$$;
+drop trigger if exists ent_events_track_changes on public.events;
+create trigger ent_events_track_changes after update on public.events for each row execute function public.events_track_changes();
+
+-- A new event from a host someone follows shows up in their notifications (if they want that).
+create or replace function public.events_notify_followers()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  f    record;
+  host text;
+begin
+  if new.end_date < now() then
+    return null;
+  end if;
+  select coalesce(p.display_name, 'A host you follow') into host from (select 1) x left join public.organizer_profiles p on p.user_id = new.organizer_id;
+  for f in select hf.user_id from public.host_follows hf where hf.host_id = new.organizer_id limit 2000 loop
+    perform public.ent_notify(f.user_id, 'host_new_event', host || ' posted a new event', new.title, '/events/' || new.id, new.id, auth.uid());
+  end loop;
+  return null;
+end
+$$;
+drop trigger if exists ent_events_notify_followers on public.events;
+create trigger ent_events_notify_followers after insert on public.events for each row execute function public.events_notify_followers();
+
+-- Host only: cancel an event. Everyone holding a ticket is cancelled and told; paid tickets go on the "refunds to send" list.
+-- The event stays in the database, marked cancelled. Guests who already checked in are left alone.
+create or replace function public.organizer_cancel_event(_event_id uuid, _reason text)
+returns table (out_cancelled_bookings integer, out_refunds_due integer)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  ev        public.events%rowtype;
+  why       text := nullif(btrim(coalesce(_reason, '')), '');
+  b         record;
+  paid_sum  bigint;
+  n_cancel  integer := 0;
+  n_refunds integer := 0;
+begin
+  perform public.ent_assert_host(_event_id);
+  select * into ev from public.events where id = _event_id for update;
+  if ev.cancelled_at is not null then
+    raise exception 'ALREADY_CANCELLED' using errcode = 'P0001';
+  end if;
+  if ev.end_date < now() then
+    raise exception 'EVENT_ENDED' using errcode = 'P0001';
+  end if;
+  if why is null then
+    raise exception 'REASON_REQUIRED' using errcode = '22023';
+  end if;
+  if char_length(why) > 500 then
+    raise exception 'REASON_TOO_LONG' using errcode = '22023';
+  end if;
+
+  update public.events set cancelled_at = now(), cancel_reason = why where id = _event_id;
+  delete from public.featured_events where event_id = _event_id;
+
+  for b in select bk.* from public.bookings bk
+            where bk.event_id = _event_id and bk.booking_status in ('confirmed', 'pending') and bk.checked_in_at is null
+            for update
+  loop
+    select coalesce(sum(p.amount_subunits), 0) into paid_sum from public.ent_payments p where p.booking_id = b.id and p.status = 'paid';
+    update public.bookings set booking_status = 'cancelled', hold_expires_at = null, updated_at = now() where id = b.id;
+    n_cancel := n_cancel + 1;
+    if paid_sum > 0 then
+      n_refunds := n_refunds + 1; -- ent_bookings_refund has just put the payment on the refunds list
+    end if;
+    perform public.ent_notify(b.user_id, 'event_cancelled', ev.title || ' was cancelled',
+      'The host cancelled it. Reason: ' || why ||
+      case when paid_sum > 0 then ' Your payment of KSh ' || trim(to_char(paid_sum / 100.0, 'FM999,999,990')) || ' will be refunded by the host. You can follow it in My bookings.' else '' end,
+      '/events/' || _event_id, _event_id, auth.uid());
+  end loop;
+
+  insert into public.event_changes (event_id, kind, changed_by, changes, reason) values (_event_id, 'cancelled', auth.uid(), '{}', why);
+  return query select n_cancel, n_refunds;
+end
+$$;
+
+-- Guest: where each refund on my bookings stands. 'due' = the host still has to send it; 'refunded' = sent.
+create or replace function public.my_refund_states()
+returns table (out_booking_id uuid, out_state text)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select b.id, case when bool_or(p.status = 'refund_due') then 'due' else 'refunded' end
+    from public.ent_payments p join public.bookings b on b.id = p.booking_id
+   where b.user_id = auth.uid() and p.status in ('refund_due', 'refunded')
+   group by b.id
+$$;
+
+-- Mark my notifications read: the ones listed, or all of them.
+create or replace function public.notifications_mark_read(_ids bigint[], _all boolean default false)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  n   integer;
+begin
+  if uid is null then
+    raise exception 'NOT_SIGNED_IN' using errcode = '28000';
+  end if;
+  update public.notifications set read_at = now()
+   where user_id = uid and read_at is null and (_all or id = any (coalesce(_ids, '{}')));
+  get diagnostics n = row_count;
+  return n;
+end
+$$;
+
+-- My choices, with the defaults filled in, and how many browsers I have allowed.
+create or replace function public.notification_prefs_get()
+returns table (out_tickets_push boolean, out_news_in_app boolean, out_news_push boolean, out_tickets_whatsapp boolean,
+               out_whatsapp_number text, out_whatsapp_consent_at timestamptz, out_push_devices integer)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  p   public.notification_preferences%rowtype;
+begin
+  if uid is null then
+    raise exception 'NOT_SIGNED_IN' using errcode = '28000';
+  end if;
+  select * into p from public.notification_preferences where user_id = uid;
+  if not found then
+    p.tickets_push := true; p.news_in_app := true; p.news_push := false; p.tickets_whatsapp := false;
+  end if;
+  return query select p.tickets_push, p.news_in_app, p.news_push, p.tickets_whatsapp, p.whatsapp_number, p.whatsapp_consent_at,
+                      (select count(*)::integer from public.push_subscriptions s where s.user_id = uid);
+end
+$$;
+
+-- Change my choices. WhatsApp needs a number in international form and an explicit "yes, this is my number".
+create or replace function public.notification_prefs_set(_prefs jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid     uuid := auth.uid();
+  cur     public.notification_preferences%rowtype;
+  tp      boolean;
+  ni      boolean;
+  np      boolean;
+  tw      boolean;
+  num     text;
+  consent timestamptz;
+begin
+  if uid is null then
+    raise exception 'NOT_SIGNED_IN' using errcode = '28000';
+  end if;
+  select * into cur from public.notification_preferences where user_id = uid;
+  if not found then
+    cur.tickets_push := true; cur.news_in_app := true; cur.news_push := false; cur.tickets_whatsapp := false;
+  end if;
+  tp := coalesce((_prefs ->> 'tickets_push')::boolean, cur.tickets_push);
+  ni := coalesce((_prefs ->> 'news_in_app')::boolean, cur.news_in_app);
+  np := coalesce((_prefs ->> 'news_push')::boolean, cur.news_push);
+  tw := coalesce((_prefs ->> 'tickets_whatsapp')::boolean, cur.tickets_whatsapp);
+  num := case when _prefs ? 'whatsapp_number' then nullif(btrim(_prefs ->> 'whatsapp_number'), '') else cur.whatsapp_number end;
+  consent := cur.whatsapp_consent_at;
+
+  if tw then
+    if num is null or num !~ '^\+[1-9][0-9]{7,14}$' then
+      raise exception 'WHATSAPP_NUMBER_INVALID' using errcode = '22023';
+    end if;
+    if coalesce((_prefs ->> 'whatsapp_consent')::boolean, false) then
+      consent := now();
+    elsif consent is null or num is distinct from cur.whatsapp_number then
+      raise exception 'WHATSAPP_CONSENT_REQUIRED' using errcode = '22023';
+    end if;
+  else
+    consent := null; -- switching it off withdraws the agreement and forgets the number
+    num := null;
+  end if;
+
+  insert into public.notification_preferences (user_id, tickets_push, news_in_app, news_push, tickets_whatsapp, whatsapp_number, whatsapp_consent_at, updated_at)
+  values (uid, tp, ni, np, tw, num, consent, now())
+  on conflict (user_id) do update
+    set tickets_push = excluded.tickets_push, news_in_app = excluded.news_in_app, news_push = excluded.news_push,
+        tickets_whatsapp = excluded.tickets_whatsapp, whatsapp_number = excluded.whatsapp_number,
+        whatsapp_consent_at = excluded.whatsapp_consent_at, updated_at = now();
+end
+$$;
+
+-- This browser agrees to receive push for me (at most 5 browsers; the oldest is dropped).
+create or replace function public.push_subscribe(_endpoint text, _p256dh text, _auth text, _user_agent text default null)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'NOT_SIGNED_IN' using errcode = '28000';
+  end if;
+  insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, user_agent)
+  values (uid, _endpoint, _p256dh, _auth, left(_user_agent, 300))
+  on conflict (endpoint) do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, user_agent = excluded.user_agent;
+  delete from public.push_subscriptions
+   where user_id = uid and id not in (select id from public.push_subscriptions where user_id = uid order by created_at desc, id desc limit 5);
+end
+$$;
+
+create or replace function public.push_unsubscribe(_endpoint text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  delete from public.push_subscriptions where endpoint = _endpoint and user_id = auth.uid();
+end
+$$;
+
+-- The site collects the push and WhatsApp messages that the caller's own action created (a host cancelling an event,
+-- an admin answering a request). Each message is handed out once; nobody else's messages can be collected.
+create or replace function public.claim_my_deliveries(_limit integer default 200)
+returns table (out_id bigint, out_channel text, out_endpoint text, out_p256dh text, out_auth text, out_phone text,
+               out_title text, out_body text, out_url text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'NOT_SIGNED_IN' using errcode = '28000';
+  end if;
+  return query
+    with picked as (
+      select d.id from public.notification_deliveries d join public.notifications n on n.id = d.notification_id
+       where n.actor_id = uid
+         and (d.status = 'queued' or (d.status = 'sending' and d.claimed_at < now() - interval '10 minutes'))
+       order by d.id
+       limit least(greatest(coalesce(_limit, 200), 1), 500)
+       for update of d skip locked
+    ), marked as (
+      update public.notification_deliveries d set status = 'sending', claimed_at = now()
+        from picked where d.id = picked.id
+      returning d.id, d.channel, d.subscription_id, d.target, d.notification_id
+    )
+    select m.id, m.channel, s.endpoint, s.p256dh, s.auth, m.target, n.title, n.body, n.url
+      from marked m
+      join public.notifications n on n.id = m.notification_id
+      left join public.push_subscriptions s on s.id = m.subscription_id
+     order by m.id;
+end
+$$;
+
+create or replace function public.finish_my_delivery(_id bigint, _status text, _error text default null, _gone boolean default false)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  sid bigint;
+begin
+  if auth.uid() is null then
+    raise exception 'NOT_SIGNED_IN' using errcode = '28000';
+  end if;
+  if _status not in ('sent', 'failed', 'skipped') then
+    raise exception 'BAD_STATUS' using errcode = '22023';
+  end if;
+  update public.notification_deliveries d
+     set status = _status, error = left(_error, 300), sent_at = case when _status = 'sent' then now() else null end
+    from public.notifications n
+   where d.id = _id and n.id = d.notification_id and n.actor_id = auth.uid() and d.status = 'sending'
+  returning d.subscription_id into sid;
+  if not found then
+    raise exception 'DELIVERY_NOT_FOUND' using errcode = 'P0002';
+  end if;
+  if _gone and sid is not null then
+    delete from public.push_subscriptions where id = sid; -- the browser says this address no longer exists
+  end if;
+end
+$$;
+
+revoke all on function public.ent_notify(uuid, text, text, text, text, uuid, uuid)  from public, anon, authenticated;
+revoke all on function public.events_guard_cancel()                from public, anon, authenticated;
+revoke all on function public.events_track_changes()               from public, anon, authenticated;
+revoke all on function public.events_notify_followers()            from public, anon, authenticated;
+revoke all on function public.organizer_cancel_event(uuid, text)   from public, anon, authenticated;
+revoke all on function public.my_refund_states()                   from public, anon, authenticated;
+revoke all on function public.notifications_mark_read(bigint[], boolean) from public, anon, authenticated;
+revoke all on function public.notification_prefs_get()             from public, anon, authenticated;
+revoke all on function public.notification_prefs_set(jsonb)        from public, anon, authenticated;
+revoke all on function public.push_subscribe(text, text, text, text) from public, anon, authenticated;
+revoke all on function public.push_unsubscribe(text)               from public, anon, authenticated;
+revoke all on function public.claim_my_deliveries(integer)         from public, anon, authenticated;
+revoke all on function public.finish_my_delivery(bigint, text, text, boolean) from public, anon, authenticated;
+grant execute on function public.organizer_cancel_event(uuid, text)   to authenticated;
+grant execute on function public.my_refund_states()                   to authenticated;
+grant execute on function public.notifications_mark_read(bigint[], boolean) to authenticated;
+grant execute on function public.notification_prefs_get()             to authenticated;
+grant execute on function public.notification_prefs_set(jsonb)        to authenticated;
+grant execute on function public.push_subscribe(text, text, text, text) to authenticated;
+grant execute on function public.push_unsubscribe(text)               to authenticated;
+grant execute on function public.claim_my_deliveries(integer)         to authenticated;
+grant execute on function public.finish_my_delivery(bigint, text, text, boolean) to authenticated;
+-- ent_notify and the three event triggers run only from inside the functions above and the table triggers (as their owner).
 
 -- -------------------------------------------------------------------------------------
 -- 9. Row-level security (adds to whatever policies you already have; it never removes any)

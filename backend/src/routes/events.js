@@ -18,7 +18,9 @@ export function eventsRouter(store, payments, config) {
     const event = await store.events.get(id);
     if (!event) throw notFound('That event');
     // The host's public profile, when they have set one up (null otherwise; the page then shows no host card).
-    res.json({ event: { ...shown(event), host: await store.hosts.ofEvent(id) } });
+    // Dates, times and places that moved, and the cancellation, are public: anyone with a link to the event can see what changed.
+    const [host, changes] = await Promise.all([store.hosts.ofEvent(id), store.events.changes(id)]);
+    res.json({ event: { ...shown(event), host, changes } });
   });
 
   r.post('/:id/bookings', requireAuth, async (req, res) => {

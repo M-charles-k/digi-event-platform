@@ -39,10 +39,17 @@ let previewTimer = 0;
 async function startEditing() {
   try {
     const { event } = await api.get(`/api/organizer/events/${encodeURIComponent(editId)}`);
+    if (event.cancelled) {
+      form.replaceWith(statePanel({
+        iconName: "x", title: "This event was cancelled", text: "A cancelled event can’t be edited. Guests can still open its page to see why.",
+        action: h("a", { class: "btn btn--primary btn--sm", href: `/organize/events/${encodeURIComponent(editId)}` }, "Back to this event"),
+      }));
+      return;
+    }
     const f = form.elements;
     document.title = `Edit ${event.title} | digi`;
     $("#page-title").textContent = "Edit your event.";
-    $("#page-sub").textContent = "Changes show on the event page as soon as you save.";
+    $("#page-sub").textContent = "Changes show on the event page as soon as you save. If you move the date, time or place, the people holding tickets are told.";
     $("#form-title").textContent = event.title;
     saveBtn.textContent = "Save changes";
     $("#back").lastChild.textContent = " Back to this event";

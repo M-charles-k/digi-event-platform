@@ -27,6 +27,14 @@
       <a class="auth__forgot" href="/forgot">Forgot your password?</a>
       <button class="btn btn--primary btn--block" type="submit">Sign in</button>
     </form>
+    <div class="passkey-auth" id="passkey-auth" hidden>
+      <p class="oauth__or"><span>or</span></p>
+      <button class="btn btn--ghost btn--block passkey-auth__button" id="passkey-btn" type="button">
+        <svg class="i" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#shield"/></svg>
+        <span>Sign in with a passkey</span>
+      </button>
+      <p class="passkey-auth__hint">Use your device's fingerprint, face recognition, PIN or a security key.</p>
+    </div>
     <div class="oauth" id="oauth" hidden>
       <p class="oauth__or"><span>or</span></p>
       <a class="btn btn--ghost btn--block" id="google-btn" href="/api/auth/google">Continue with Google</a>
@@ -35,6 +43,7 @@
   </section>
 </main>
 <!--PARTIAL:footer-->
+<script defer src="/js/vendor/supabase/supabase.js"></script>
 <script type="module" src="/js/pages/login.js"></script>
 </body>
 </html>

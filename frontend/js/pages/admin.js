@@ -10,7 +10,7 @@ import { kpiTile } from "../features/organizer-shared.js";
 import { fmtDate } from "../core/format.js";
 
 const app = $("#app");
-const TABS = [["overview", "Overview"], ["requests", "Requests"], ["people", "People"], ["featured", "Featured"], ["activity", "Activity"]];
+const TABS = [["overview", "Overview"], ["requests", "Requests"], ["finance", "Payouts"], ["people", "People"], ["featured", "Featured"], ["activity", "Activity"]];
 let overview = null;
 let current = "overview";
 let panels = {};
@@ -79,7 +79,7 @@ function select(key) {
     panels[k].hidden = !on;
   }
   history.replaceState(null, "", key === "overview" ? location.pathname : `#${key}`);
-  if (!loaded.has(key)) { loaded.add(key); ({ overview: showOverview, requests: showRequests, people: showPeople, featured: showFeatured, activity: showActivity })[key](); }
+  if (!loaded.has(key)) { loaded.add(key); ({ overview: showOverview, requests: showRequests, finance: showPayouts, people: showPeople, featured: showFeatured, activity: showActivity })[key](); }
 }
 
 const when = (iso) => fmtDate(iso, { hour: "2-digit", minute: "2-digit" });
@@ -118,6 +118,44 @@ function showOverview() {
           h("button", { class: "btn btn--primary btn--sm", type: "button", onclick: () => { select("requests"); tabButtons.requests.focus(); } }, "Review requests"))
       : h("p", { class: "account__lead" }, "No one is waiting for a review."));
 }
+
+/* ---------- Payout requests ---------- */
+async function showPayouts() {
+  const panel = panels.finance;
+  const status = h("select", { class: "input input--inline", "aria-label": "Filter payout requests" },
+    ...[["pending","Waiting"],["approved","Approved"],["paid","Paid"],["rejected","Rejected"],["all","All"]].map(([v,l]) => h("option", { value:v, selected:v==="pending" }, l)));
+  const list = h("div", { class:"reqlist" });
+  clear(panel).append(h("div", { class:"tools" }, h("label", { class:"field__label" }, "Show"), status), list);
+  async function fill() {
+    clear(list).append(digiLoader("Loading payout requests…"));
+    try {
+      const { payouts } = await api.get(`/api/admin/payouts?status=${encodeURIComponent(status.value)}`);
+      clear(list);
+      if (!payouts.length) { list.append(statePanel({ iconName:"cash", title:"No payout requests", text:"Organizer payout requests will appear here." })); return; }
+      for (const p of payouts) {
+        const card = h("article", { class:"reqcard" },
+          h("header", { class:"reqcard__head" }, h("div", null, h("h3", null, p.organizer_name || p.email), h("p", { class:"reqcard__who" }, p.email || "Organizer")),
+            h("span", { class:`pill pill--${p.status === "paid" ? "done" : p.status === "rejected" ? "pending" : "in"}` }, p.status)),
+          h("dl", { class:"account__details" }, h("dt",null,"Amount"),h("dd",null,fmtKsh(p.amount_subunits)),h("dt",null,"Method"),h("dd",null,"M-Pesa"),h("dt",null,"Destination"),h("dd",null,p.destination_masked),h("dt",null,"Requested"),h("dd",null,when(p.requested_at)),p.admin_note ? [h("dt",null,"Admin note"),h("dd",null,p.admin_note)] : null));
+        const actions = h("div", { class:"reqcard__actions" });
+        if (p.status === "pending") {
+          const approve = h("button", { class:"btn btn--primary btn--sm", type:"button" }, "Approve");
+          const reject = h("button", { class:"btn btn--danger btn--sm", type:"button" }, "Reject");
+          approve.addEventListener("click", async () => { if (!(await confirmDialog({title:"Approve payout?",body:`Approve ${fmtKsh(p.amount_subunits)} to ${p.destination_masked}? This does not send money.`,confirmLabel:"Approve"}))) return; try { await api.post(`/api/admin/payouts/${encodeURIComponent(p.id)}/review`,{decision:"approved"}); toast("Payout approved for manual settlement."); await fill(); } catch(e) { toast(e.message,"error"); } });
+          reject.addEventListener("click", async () => { const note=window.prompt("Reason for rejecting this payout request:"); if (!note?.trim()) return; try { await api.post(`/api/admin/payouts/${encodeURIComponent(p.id)}/review`,{decision:"rejected",note:note.trim()}); toast("Payout request rejected."); await fill(); } catch(e) { toast(e.message,"error"); } });
+          actions.append(approve,reject);
+        } else if (p.status === "approved") {
+          const paid = h("button", { class:"btn btn--primary btn--sm", type:"button" }, "Record manual payment");
+          paid.addEventListener("click", async () => { const ref=window.prompt("Enter the M-Pesa transaction reference after you have actually sent the money:"); if (!ref?.trim()) return; if (!(await confirmDialog({title:"Record payout as paid?",body:"Only continue after the M-Pesa transfer has succeeded.",confirmLabel:"Record paid"}))) return; try { await api.post(`/api/admin/payouts/${encodeURIComponent(p.id)}/paid`,{external_reference:ref.trim()}); toast("Payout marked as paid."); await fill(); } catch(e) { toast(e.message,"error"); } });
+          actions.append(paid);
+        }
+        card.append(actions); list.append(card);
+      }
+    } catch(e) { failure(list,e,fill); }
+  }
+  status.addEventListener("change", fill); await fill();
+}
+const fmtKsh = (subunits) => `KSh ${(Number(subunits || 0) / 100).toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2})}`;
 
 /* ---------- Requests ---------- */
 let statusFilter = "pending";

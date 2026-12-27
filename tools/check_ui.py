@@ -457,6 +457,55 @@ with sync_playwright() as p:
     check(not v9_errors, "v9 pages: no console errors" + (f" ({v9_errors[:2]})" if v9_errors else ""))
     vctx.close()
 
+    # ---------- v10: a host cancels an event, and what the guest then sees ----------
+    hdr10 = {"origin": BASE}
+    hc = b.new_context(storage_state=login_state("host@demo.test", "demo-host-pass"))
+    gc = b.new_context(viewport={"width": 1280, "height": 900}, storage_state=guest_state)
+    soon = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=9)
+    made = hc.request.post(BASE + "/api/organizer/events", headers=hdr10, data={
+        "title": "Cancelled by the check", "category": "Music", "description": "Made by tools/check_ui.py to be cancelled.",
+        "start_date": soon.isoformat(), "end_date": (soon + datetime.timedelta(hours=2)).isoformat(),
+        "location": "Nairobi", "price": 0, "max_attendees": 20})
+    check(made.status == 201, f"v10: the host can create an event to cancel ({made.status})")
+    cancel_id = made.json()["event"]["id"]
+    check(gc.request.post(f"{BASE}/api/events/{cancel_id}/bookings", headers=hdr10, data={"tickets": 1}).status == 201, "v10: the guest books it")
+    hp = hc.new_page(); hp.goto(BASE + f"/organize/events/{cancel_id}", wait_until="networkidle"); hp.wait_for_selector("text=Cancel event")
+    hp.get_by_role("button", name="Cancel event").click(); hp.wait_for_selector("dialog.dlg--cancel[open]")
+    hp.get_by_role("button", name="Cancel event").last.click()
+    check(hp.locator(".dlg--cancel .field__error").is_visible(), "v10: the cancel dialog asks for a reason first")
+    hp.fill("#cancel-reason", "The check was cancelled on purpose.")
+    check(not hp.locator(".dlg--cancel .field__error").is_visible(), "v10: the reason error goes away once a reason is typed")
+    hp.get_by_role("button", name="Cancel event").last.click(); hp.wait_for_selector("#cancel-banner .alert--error")
+    check("was cancelled" in hp.inner_text("main"), "v10: the host's event page says it was cancelled")
+    check(hp.get_by_role("button", name="Cancel event").count() == 0, "v10: a cancelled event has no Cancel button left")
+    check(hp.get_by_role("link", name="Edit event").count() == 0, "v10: a cancelled event cannot be edited")
+    hp.close()
+
+    gp = gc.new_page(); gp.goto(BASE + "/bookings", wait_until="networkidle"); gp.wait_for_selector(".booking-row")
+    bell = lambda: int(gp.inner_text(".bell-count").strip()) if gp.locator(".bell-count").is_visible() else 0
+    unread_before = bell()  # other steps above already left this guest messages (a refund, say), so count before and after
+    check(unread_before >= 1, f"v10: the bell shows the unread messages ({unread_before})")
+    row = gp.locator(".booking-row", has_text="Cancelled by the check")
+    check("cancelled by the host" in row.inner_text().lower() and "The check was cancelled on purpose." in row.inner_text(), "v10: My bookings says the host cancelled, with the reason")
+    gp.goto(BASE + "/events/" + cancel_id, wait_until="networkidle"); gp.wait_for_selector(".cancelled")
+    check("Cancelled by the check" in gp.inner_text("h1") and gp.locator(".booking .btn--primary", has_text="Book").count() == 0, "v10: the event page has a cancelled banner and no way to book")
+    check(gp.locator("text=Good to know").count() == 0, "v10: the event page drops booking advice for a cancelled event")
+    gp.goto(BASE + "/notifications", wait_until="networkidle"); gp.wait_for_selector(".notice")
+    mine = gp.locator(".notice.is-unread", has_text="Cancelled by the check was cancelled")
+    check(mine.count() == 1, "v10: Notifications lists the cancellation as unread")
+    mine.click(); gp.wait_for_url(lambda u: "/events/" in u, timeout=8000)
+    gp.goto(BASE + "/notifications", wait_until="networkidle"); gp.wait_for_selector(".notice")
+    check(gp.locator(".notice.is-unread", has_text="Cancelled by the check was cancelled").count() == 0 and bell() == unread_before - 1, f"v10: opening the message marks only that one read ({unread_before} unread before, {bell()} after)")
+    check(gp.locator("text=WhatsApp messages aren").count() == 1, "v10: with WhatsApp switched off, the page says so and offers no number field")
+    check(gp.locator("#wa-number").count() == 0, "v10: no WhatsApp number box is shown while WhatsApp is off")
+    news = gp.locator("input[name=news_in_app]")
+    if news.count():
+        was = news.is_checked(); news.click(); gp.wait_for_timeout(600); gp.reload(wait_until="networkidle"); gp.wait_for_selector(".prefs")
+        check(gp.locator("input[name=news_in_app]").is_checked() != was, "v10: a changed preference is still changed after a reload")
+        gp.locator("input[name=news_in_app]").click(); gp.wait_for_timeout(600)
+    gp.close()
+    hc.close(); gc.close()
+
     # ---------- layout sweep ----------
     public = [("home", "/", ".event-card"), ("event", "/events/nairobi-afterglow", ".booking"), ("host", f"/hosts/{host_id}", ".host__events .event-card"), ("login", "/login", "#auth-form"), ("register", "/register", "#auth-form"),
               ("about", "/about", ".info-card"), ("help", "/help", ".faq details"), ("forgot", "/forgot", "#auth-form"), ("reset", "/reset-password", None), ("staff-accept", "/staff/accept", ".auth__card"), ("notfound", "/no-such-page", None)]
@@ -467,7 +516,8 @@ with sync_playwright() as p:
                   ("staff", "/organize/events/nairobi-afterglow#staff", "#panel-staff:not([hidden])"), ("door-home", "/door", None)]
     sweep(b, "host", host_pages, login_state("host@demo.test", "demo-host-pass"))
     sweep(b, "guest", [("bookings", "/bookings", ".booking-row"), ("plan", "/plan", ".plan__days"), ("profile", "/profile", "#first_name"),
-                       ("become-host", "/become-organizer", "#brand_name")], guest_state)
+                       ("become-host", "/become-organizer", "#brand_name"), ("notifications", "/notifications", ".prefs")], guest_state)
+    sweep(b, "cancelled", [("event", "/events/" + cancel_id, ".cancelled"), ("bookings", "/bookings", ".booking-row .pill--cancelled")], guest_state)
     sweep(b, "admin", [("overview", "/admin", ".kpis"), ("requests", "/admin#requests", ".reqcard"), ("people", "/admin#people", ".peoplerow"), ("featured", "/admin#featured", "#panel-featured .peoplerow"),
                        ("activity", "/admin#activity", ".activity li")], admin_state)
     sweep(b, "held", [("bookings", "/bookings", ".booking-row .hold"), ("event", "/events/coastline-run-club", ".pass--hold"),

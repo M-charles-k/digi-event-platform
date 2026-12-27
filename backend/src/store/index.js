@@ -6,7 +6,7 @@ export function createStore(config) {
     if (!config.supabase.url || !config.supabase.key) {
       throw new Error('STORE=supabase needs SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY.');
     }
-    return createSupabaseStore({ ...config.supabase, paymentsSecret: config.payments.mode === 'off' ? '' : config.payments.dbSecret });
+    return createSupabaseStore({ ...config.supabase, paymentsSecret: config.payments.mode === 'off' ? '' : config.payments.dbSecret, financeSecret: config.finance?.secret ?? '', commissionBps: config.finance?.commissionBps ?? 0 });
   }
   // Demo mode: sample events plus a demo host, so the organizer area can be tried without a database.
   // The demo host has a published password, so it is not created in production unless DEMO_MODE=1.

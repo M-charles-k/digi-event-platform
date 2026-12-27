@@ -20,6 +20,7 @@ import { relatedEvents } from "../features/collections.js";
 import { motionOK } from "../motion/env.js";
 import { splitWords } from "../motion/split.js";
 import { pageAtmosphere } from "../fx/atmosphere.js";
+import { cancelledNotice, changeLog } from "../features/cancelled.js";
 
 const MAX_TICKETS = 10; // mirrors the server's per-booking limit
 const eventId = location.pathname.split("/")[2];
@@ -28,6 +29,7 @@ let event = null;
 let user = null;
 let existingBooking = null; // a confirmed booking
 let heldBooking = null;     // seats held while the person pays
+let cancelledBooking = null; // my own booking, cancelled because the host cancelled the event (it may be owed a refund)
 let stopHold = () => {};
 let quantity = 1;
 
@@ -57,14 +59,15 @@ async function findExistingBooking() {
     const mine = bookings.filter((b) => b.event.id === event.id);
     existingBooking = mine.find((b) => b.booking_status === "confirmed") || null;
     heldBooking = mine.find((b) => b.booking_status === "pending") || null;
-  } catch { existingBooking = null; heldBooking = null; }
+    cancelledBooking = event.cancelled ? mine.find((b) => b.booking_status === "cancelled" && b.refund) || mine.find((b) => b.booking_status === "cancelled") || null : null;
+  } catch { existingBooking = null; heldBooking = null; cancelledBooking = null; }
 }
 
 const finished = () => new Date(event.end_date) < new Date();
 const maxQty = () => Math.max(1, Math.min(MAX_TICKETS, event.spots_left ?? MAX_TICKETS));
 
 function render() {
-  document.title = `${event.title} | digi`;
+  document.title = `${event.cancelled ? "Cancelled: " : ""}${event.title} | digi`;
   const panel = bookingPanel();
   const title = h("h1", { class: "detail__title" }, event.title);
   if (motionOK()) splitWords(title); // the one entrance on this page: the title's words rise in (still when motion is off)
@@ -73,14 +76,16 @@ function render() {
       h("div", { class: "detail__main" },
         coverBlock(),
         title,
+        event.cancelled ? cancelledNotice(event, cancelledBooking) : null,
         actionRow(),
+        changeLog(event),
         keyInfo(),
         h("section", { class: "prose", "aria-labelledby": "about-h", "data-reveal": true },
           h("h2", { id: "about-h" }, "About this event"),
           h("p", null, event.description || "More information about this event will be available soon.")),
         availability(),
         hostCard(),
-        goodToKnow()),
+        event.cancelled ? null : goodToKnow()),
       panel),
     h("div", { id: "related-root" }));
   reveal(root); // the sections below the title ease in as they come into view
@@ -90,17 +95,19 @@ function render() {
 
 function coverBlock() {
   const out = event.sold_out;
-  const low = !out && event.spots_left != null && spotsText(event).startsWith("Only");
-  return h("div", { class: `detail__cover${out ? " is-sold-out" : ""}` },
+  const low = !event.cancelled && !out && event.spots_left != null && spotsText(event).startsWith("Only");
+  return h("div", { class: `detail__cover${out || event.cancelled ? " is-sold-out" : ""}${event.cancelled ? " is-cancelled" : ""}` },
     h("img", { src: eventImage(event), alt: `${event.title}: event artwork`, width: 640, height: 400 }),
     h("span", { class: "badge" }, event.category || "Experience"),
-    out || low ? h("span", { class: `status${out ? " status--out" : ""}` }, out ? "Sold out" : spotsText(event)) : null);
+    event.cancelled ? h("span", { class: "status status--out" }, "Cancelled")
+      : out || low ? h("span", { class: `status${out ? " status--out" : ""}` }, out ? "Sold out" : spotsText(event)) : null);
 }
 
 /** Save, share, add to calendar, and how long until it starts. */
 function actionRow() {
-  const left = h("p", { class: `when when--${finished() ? "done" : "soon"}`, "aria-live": "off" });
+  const left = h("p", { class: `when when--${finished() || event.cancelled ? "done" : "soon"}`, "aria-live": "off" });
   const tick = () => {
+    if (event.cancelled) { left.textContent = "Cancelled"; left.className = "when when--done"; return; }
     const text = countdown(event.start_date, event.end_date);
     left.textContent = text;
     left.className = `when ${text === "Happening now" ? "when--live" : text === "Finished" ? "when--done" : "when--soon"}`;
@@ -114,7 +121,7 @@ function actionRow() {
     h("div", { class: "detail__buttons" },
       heart,
       shareControl(event),
-      h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: () => downloadIcs(event) }, icon("calendar"), "Add to calendar")));
+      event.cancelled ? null : h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: () => downloadIcs(event) }, icon("calendar"), "Add to calendar")));
 }
 
 function keyInfo() {
@@ -199,7 +206,7 @@ async function showRelated() {
 
 /* ---------- Phones and tablets: the booking panel sits below the details, so a bar keeps "Book" in reach ---------- */
 function barLabel() {
-  if (finished() || event.sold_out || existingBooking) return null;
+  if (event.cancelled || finished() || event.sold_out || existingBooking) return null;
   if (heldBooking) return { text: "Finish paying", detail: "Seats held" };
   return { text: paying() ? "Book and pay" : "Book this event", detail: fmtPrice(event.price) };
 }
@@ -298,6 +305,7 @@ function fillPanel(panel, justBooked = null, notice = "") {
   if (justBooked) existingBooking = justBooked;
   syncBar();
   clear(panel);
+  if (event.cancelled) { cancelledPanel(panel); return; }
   panel.classList.toggle("ticket", !(justBooked || existingBooking));
   if (!justBooked && !existingBooking && heldBooking) { holdPanel(panel, heldBooking, notice); return; }
   if (justBooked || existingBooking) {
@@ -390,6 +398,19 @@ function fillPanel(panel, justBooked = null, notice = "") {
       h("p", { class: "booking__note" }, bookingNote()),
       message));
   setQty(quantity);
+}
+
+/** A cancelled event can’t be booked. Say so, and point to what the person can do next. */
+function cancelledPanel(panel) {
+  panel.classList.remove("ticket");
+  panel.append(h("div", { class: "pass pass--cancelled" },
+    h("span", { class: "booking__check booking__check--off" }, icon("x")),
+    h("h2", { id: "booking-h" }, "This event was cancelled."),
+    h("p", { class: "booking__note" }, "Tickets can’t be booked any more."),
+    h("div", { class: "pass__actions" },
+      event.host ? h("a", { class: "btn btn--primary btn--block", href: `/hosts/${encodeURIComponent(event.host.id)}` }, `More from ${event.host.name}`) : null,
+      h("a", { class: event.host ? "btn btn--ghost btn--block" : "btn btn--primary btn--block", href: "/" }, "Find another event"),
+      cancelledBooking ? h("a", { class: "btn btn--ghost btn--block", href: "/bookings" }, "View my bookings") : null)));
 }
 
 function bookingNote() {

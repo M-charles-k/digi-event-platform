@@ -299,6 +299,8 @@ html.motion .digi-loader .dg-d { animation: dl-breathe 1.8s ease-in-out infinite
 html.motion .digi-loader .dg-dot { animation: dl-twinkle 1.2s ease-in-out infinite; }
 html.motion .digi-loader .dg-dot--2 { animation-delay: 0.2s; }
 html.motion .digi-loader .dg-dot--3 { animation-delay: 0.4s; }
+html.motion .digi-loader--block { animation: loader-arrive 0.38s var(--ease) both; }
+@keyframes loader-arrive { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
 
 /* The ticket opens: only when the change just happened on this screen. The spark spins in and the little sparks pop out. */
 @keyframes in-pop { from { opacity: 0; transform: translateY(8px) scale(0.97); } }

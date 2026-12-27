@@ -18,6 +18,8 @@ import { followsRouter } from './routes/follows.js';
 import { homeRouter } from './routes/home.js';
 import { hostsRouter } from './routes/hosts.js';
 import { imageSources } from './images.js';
+import { createNotifier } from './notify/index.js';
+import { notificationsRouter } from './routes/notifications.js';
 import { organizerRouter } from './routes/organizer.js';
 import { pagesRouter } from './routes/pages.js';
 import { profileRouter } from './routes/profile.js';
@@ -25,7 +27,7 @@ import { savedRouter } from './routes/saved.js';
 import { paymentsRouter } from './routes/payments.js';
 import { staffRouter } from './routes/staff.js';
 
-export function createApp({ store, config, payments = createPayments({ config, store }) }) {
+export function createApp({ store, config, payments = createPayments({ config, store }), notifier = createNotifier({ config, store }) }) {
   const app = express();
   app.disable('x-powered-by');
   if (config.trustProxy) app.set('trust proxy', config.trustProxy);
@@ -35,6 +37,11 @@ export function createApp({ store, config, payments = createPayments({ config, s
     res.set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(self)');
     next();
   });
+
+  const connectSources = ["'self'"];
+  try {
+    if (config.supabase?.url) connectSources.push(new URL(config.supabase.url).origin);
+  } catch { /* Invalid optional Supabase URL must not prevent the app from starting. */ }
 
   app.use(
     helmet({
@@ -47,7 +54,7 @@ export function createApp({ store, config, payments = createPayments({ config, s
           'style-src-attr': ["'unsafe-inline'"], // the animations set inline styles
           'font-src': ["'self'"],
           'img-src': imageSources(config), // this site, your Supabase Storage, and any hosts you list in IMAGE_HOSTS
-          'connect-src': ["'self'"],
+          'connect-src': connectSources,
           'base-uri': ["'self'"],
           'form-action': ["'self'"],
           'frame-ancestors': ["'none'"],
@@ -86,7 +93,7 @@ export function createApp({ store, config, payments = createPayments({ config, s
     res.json(body);
   });
   // Sign-in, sign-up and reset share one stricter budget per address.
-  api.post(['/auth/login', '/auth/register', '/auth/reset', '/auth/reset/confirm', '/auth/session', '/staff/preview', '/staff/accept', '/profile/password', '/profile/email'], rateLimit(limiterOptions(config.limits.auth)));
+  api.post(['/auth/login', '/auth/register', '/auth/reset', '/auth/reset/confirm', '/auth/session', '/auth/passkeys/registration/options', '/auth/passkeys/registration/verify', '/staff/preview', '/staff/accept', '/profile/password', '/profile/email'], rateLimit(limiterOptions(config.limits.auth)));
   api.use(sessionMiddleware(store, config));
   api.use('/auth', authRouter(store, config));
   api.use('/events', eventsRouter(store, payments, config));
@@ -94,12 +101,13 @@ export function createApp({ store, config, payments = createPayments({ config, s
   api.use('/payments', paymentsRouter({ payments, store, config }));
   api.use('/saved', savedRouter(store));
   api.use('/follows', followsRouter(store));
+  api.use('/notifications', notificationsRouter(store, notifier));
   api.use('/home', homeRouter(store, payments));
   api.use('/hosts', hostsRouter(store, payments));
   // Hosting is for approved organizers and admins; the role is looked up on every call.
-  api.use('/organizer', requireRole(store, 'organizer', 'admin'), organizerRouter(store, config));
+  api.use('/organizer', requireRole(store, 'organizer', 'admin'), organizerRouter(store, config, notifier));
   api.use('/application', applicationRouter(store));
-  api.use('/admin', adminRouter(store));
+  api.use('/admin', adminRouter(store, notifier));
   api.use('/profile', profileRouter(store));
   api.use('/door', doorRouter(store));
   api.use('/staff', staffRouter(store));
@@ -123,6 +131,9 @@ export function createApp({ store, config, payments = createPayments({ config, s
     if (!image) return sendNotFound(res);
     res.set('Cache-Control', 'public, max-age=3600').type(image.type).send(image.buffer);
   });
+
+  // The service worker that shows push messages. It must be served from the site root and never cached for long.
+  app.get('/sw.js', (_req, res) => res.set('Cache-Control', 'no-cache').type('application/javascript').sendFile(path.join(config.frontendDir, 'sw.js'), { dotfiles: 'deny' }, (error) => (error ? sendNotFound(res) : undefined)));
 
   app.use(pagesRouter({ store, pages, config, sendNotFound }));
 

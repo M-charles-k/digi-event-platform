@@ -208,11 +208,11 @@ describe('supabase store: setup check', () => {
 
   it('is happy when everything is installed', async () => {
     const present = () => json(200, []);
-    const f = fake({ rpc: { event_seats_taken: present, book_event: () => dbRaise('NOT_SIGNED_IN', '28000'), hold_event: () => dbRaise('NOT_SIGNED_IN', '28000'), begin_payment: () => dbRaise('NOT_SIGNED_IN', '28000'), ent_payments_enabled: () => json(200, true), organizer_event_stats: () => json(401, { code: '42501', message: 'permission denied for function organizer_event_stats' }), my_role: () => dbRaise('NOT_SIGNED_IN', '28000'), apply_organizer: () => dbRaise('NOT_SIGNED_IN', '28000'), admin_overview: () => dbRaise('NOT_SIGNED_IN', '28000'), host_directory: present, trending_events: present } });
+    const f = fake({ rpc: { event_seats_taken: present, book_event: () => dbRaise('NOT_SIGNED_IN', '28000'), hold_event: () => dbRaise('NOT_SIGNED_IN', '28000'), begin_payment: () => dbRaise('NOT_SIGNED_IN', '28000'), ent_payments_enabled: () => json(200, true), organizer_event_stats: () => json(401, { code: '42501', message: 'permission denied for function organizer_event_stats' }), my_role: () => dbRaise('NOT_SIGNED_IN', '28000'), apply_organizer: () => dbRaise('NOT_SIGNED_IN', '28000'), admin_overview: () => dbRaise('NOT_SIGNED_IN', '28000'), ent_finance_setup_status: () => json(200, { ready: true }), confirm_booking_payment_v2: () => dbRaise('NOT_SIGNED_IN', '28000'), record_payment_commission: () => dbRaise('NOT_SIGNED_IN', '28000'), organizer_request_payout: () => dbRaise('FINANCE_SECRET_INVALID', '42501'), host_directory: present, trending_events: present, organizer_cancel_event: () => dbRaise('NOT_SIGNED_IN', '28000'), notification_prefs_get: () => dbRaise('NOT_SIGNED_IN', '28000'), claim_my_deliveries: () => dbRaise('NOT_SIGNED_IN', '28000') } });
     const original = f.fetchImpl;
     f.fetchImpl = async (input, init) => {
       const url = new URL(typeof input === 'string' ? input : input.url);
-      if (['/rest/v1/bookings', '/rest/v1/profiles', '/rest/v1/host_follows', '/rest/v1/featured_events'].includes(url.pathname)) return json(200, []);
+      if (['/rest/v1/bookings', '/rest/v1/profiles', '/rest/v1/host_follows', '/rest/v1/featured_events', '/rest/v1/notifications', '/rest/v1/event_changes'].includes(url.pathname)) return json(200, []);
       return original(input, init);
     };
     const result = await make(f).checkSetup();
@@ -266,7 +266,7 @@ describe('supabase store: payments', () => {
       ['begin_payment', 'ALREADY_PAID', 409, 'already_paid', (s) => s.payments.begin(ctx, 'b1')],
       ['confirm_booking_payment', 'AMOUNT_MISMATCH', 409, 'amount_mismatch', (s) => s.payments.confirm({ reference: 'r', amount: 1, currency: 'KES' })],
       ['confirm_booking_payment', 'PAYMENT_SECRET_INVALID', 503, 'payments_misconfigured', (s) => s.payments.confirm({ reference: 'r', amount: 1, currency: 'KES' }), '42501'],
-      ['organizer_mark_refunded', 'PAYMENT_NOT_FOUND', 404, 'not_found', (s) => s.organizer.markRefunded(ctx, 'e1', 'ENTx'), 'P0002'],
+      ['organizer_mark_refunded_v2', 'PAYMENT_NOT_FOUND', 404, 'not_found', (s) => s.organizer.markRefunded(ctx, 'e1', 'ENTx', { method: 'paystack', external_reference: 'RFND-123', note: null }), 'P0002'],
     ];
     for (const [fn, message, status, code, run, errcode] of cases) {
       const err = await run(makePaid(fake({ rpc: { [fn]: () => dbRaise(message, errcode) } }))).then(() => null, (e) => e);

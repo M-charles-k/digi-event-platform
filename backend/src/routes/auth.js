@@ -1,7 +1,48 @@
 import { Router } from 'express';
-import { clearSessionCookies, setSessionCookies } from '../middleware/session.js';
+import { clearSessionCookies, requireAuth, setSessionCookies } from '../middleware/session.js';
 import { HttpError } from '../errors.js';
-import { loginInput, newPasswordInput, parse, registerInput, resetInput, sessionInput } from '../validation.js';
+import { loginInput, newPasswordInput, parse, passkeyRegistrationVerifyInput, registerInput, resetInput, sessionInput } from '../validation.js';
+
+function publicPasskeySettings(config) {
+  const key = String(config.supabase?.key ?? '');
+  let publicKey = key.startsWith('sb_publishable_');
+  if (!publicKey && key.split('.').length === 3) {
+    try {
+      const payload = JSON.parse(Buffer.from(key.split('.')[1], 'base64url').toString('utf8'));
+      publicKey = payload.role === 'anon';
+    } catch { /* not a readable legacy anon JWT */ }
+  }
+  let validUrl = false;
+  try {
+    const parsed = new URL(config.supabase?.url ?? '');
+    validUrl = parsed.protocol === 'https:' || (parsed.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(parsed.hostname));
+  } catch { /* missing or invalid project URL */ }
+  if (config.store !== 'supabase' || config.passkeys?.enabled !== true || !publicKey || !validUrl) return null;
+  return { url: config.supabase.url.replace(/\/+$/, ''), key };
+}
+
+async function supabasePasskeyRequest(settings, token, endpoint, body = {}) {
+  let response;
+  try {
+    response = await fetch(`${settings.url}/auth/v1/passkeys/${endpoint}`, {
+      method: 'POST',
+      headers: { apikey: settings.key, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new HttpError(503, 'Passkey setup is temporarily unavailable. Please try again.', 'passkey_unavailable');
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const code = data?.code || data?.error_code || data?.error;
+    if (response.status === 401 || response.status === 403) throw new HttpError(401, 'Your session has expired. Sign in again and retry.', 'session_expired');
+    if (response.status === 429) throw new HttpError(429, 'Too many passkey attempts. Wait a moment and try again.', 'rate_limited');
+    if (code === 'passkey_disabled') throw new HttpError(503, 'Passkeys are not enabled in the Supabase project yet.', 'passkey_disabled');
+    throw new HttpError(400, 'We could not complete passkey setup. Please try again.', 'passkey_setup_failed');
+  }
+  return data;
+}
 
 export function authRouter(store, config) {
   const r = Router();
@@ -73,6 +114,30 @@ export function authRouter(store, config) {
 
   r.get('/providers', async (_req, res) => {
     res.json({ google: await googleOn() });
+  });
+
+  // Only publish a Supabase URL and publishable/anon key. Secret/service-role keys are never exposed.
+  r.get('/passkey-config', (_req, res) => {
+    const settings = publicPasskeySettings(config);
+    res.set('Cache-Control', 'no-store');
+    if (!settings) return res.json({ enabled: false });
+    res.json({ enabled: true, url: settings.url, key: settings.key });
+  });
+
+  // Enrollment is proxied through the server; Supabase tokens remain in HttpOnly cookies.
+  r.post('/passkeys/registration/options', requireAuth, async (req, res) => {
+    const settings = publicPasskeySettings(config);
+    if (!settings) throw new HttpError(503, 'Passkey setup is not enabled for this site.', 'passkey_disabled');
+    const data = await supabasePasskeyRequest(settings, req.ctx.token, 'registration/options');
+    res.set('Cache-Control', 'no-store').json(data);
+  });
+
+  r.post('/passkeys/registration/verify', requireAuth, async (req, res) => {
+    const settings = publicPasskeySettings(config);
+    if (!settings) throw new HttpError(503, 'Passkey setup is not enabled for this site.', 'passkey_disabled');
+    const input = parse(passkeyRegistrationVerifyInput, req.body);
+    const data = await supabasePasskeyRequest(settings, req.ctx.token, 'registration/verify', input);
+    res.set('Cache-Control', 'no-store').json(data);
   });
 
   r.get('/google', async (req, res) => {

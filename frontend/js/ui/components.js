@@ -34,7 +34,14 @@ export function digiLoader(text, { block = false } = {}) {
 }
 
 export function skeletons(count) {
-  return Array.from({ length: count }, () => h("div", { class: "skeleton", "aria-hidden": "true" }));
+  // Match the real event-card silhouette so the grid does not jump when API data arrives.
+  return Array.from({ length: count }, () => h("article", { class: "skeleton-card", "aria-hidden": "true" },
+    h("div", { class: "skeleton-card__media" }),
+    h("div", { class: "skeleton-card__body" },
+      h("span", { class: "skeleton-card__line skeleton-card__line--short" }),
+      h("span", { class: "skeleton-card__line skeleton-card__line--title" }),
+      h("span", { class: "skeleton-card__line skeleton-card__line--meta" }),
+      h("span", { class: "skeleton-card__line skeleton-card__line--foot" }))));
 }
 
 /** Friendly empty / error panel with an optional action. */

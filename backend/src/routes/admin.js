@@ -1,15 +1,31 @@
 import { Router } from 'express';
 import { requireRole } from '../middleware/roles.js';
-import { applicationStatusQuery, featuredInput, idParam, parse, reviewInput, roleInput, userSearchQuery } from '../validation.js';
+import { applicationStatusQuery, featuredInput, idParam, parse, reviewInput, roleInput, userSearchQuery, payoutStatusQuery, payoutReviewInput, payoutPaidInput } from '../validation.js';
 
 /** The admin area: requests to host, people and roles, and what admins have done. Admins only. */
-export function adminRouter(store) {
+export function adminRouter(store, notifier = null) {
   const r = Router();
   const a = store.admin;
   r.use(requireRole(store, 'admin'));
 
   r.get('/overview', async (req, res) => {
     res.json({ overview: await a.overview(req.ctx) });
+  });
+
+  r.get('/payouts', async (req, res) => {
+    const { status } = parse(payoutStatusQuery, req.query);
+    res.json({ payouts: await a.payoutRequests(req.ctx, { status }) });
+  });
+
+  r.post('/payouts/:id/review', async (req, res) => {
+    const id = parse(idParam, req.params.id);
+    res.json({ payout: await a.reviewPayout(req.ctx, id, parse(payoutReviewInput, req.body)) });
+  });
+
+  r.post('/payouts/:id/paid', async (req, res) => {
+    const id = parse(idParam, req.params.id);
+    const { external_reference } = parse(payoutPaidInput, req.body);
+    res.json({ payout: await a.markPayoutPaid(req.ctx, id, external_reference) });
   });
 
   r.get('/applications', async (req, res) => {
@@ -19,7 +35,9 @@ export function adminRouter(store) {
 
   r.post('/applications/:id/review', async (req, res) => {
     const id = parse(idParam, req.params.id);
-    res.json({ application: await a.review(req.ctx, id, parse(reviewInput, req.body)) });
+    const application = await a.review(req.ctx, id, parse(reviewInput, req.body));
+    notifier?.dispatch(req.ctx); // the applicant hears the decision
+    res.json({ application });
   });
 
   r.get('/users', async (req, res) => {

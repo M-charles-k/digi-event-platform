@@ -4,7 +4,7 @@ import { HttpError, forbidden, notFound, paymentRequired, unauthorized } from '.
 import { generateCode } from '../codes.js';
 import { buildSummary, dayKey } from '../summary.js';
 import { canonicalCategory, sameCategory } from '../categories.js';
-import { adminActivityView, adminApplicationView, adminOverviewView, adminUserView, applicationView, attendeeView, bookingView, checkInView, doorEventView, doorGuestView, eventView, hostView, maskEmail, profileView, staffRowView } from '../views.js';
+import { adminActivityView, adminApplicationView, adminOverviewView, adminUserView, applicationView, attendeeView, bookingView, changeView, checkInView, doorEventView, doorGuestView, eventView, hostView, maskEmail, notificationView, prefsView, profileView, staffRowView } from '../views.js';
 import { ADMIN_MESSAGE, HOST_MESSAGE } from '../middleware/roles.js';
 import { demoAdmin, demoApplicant, demoAttendees, demoHost, demoHostProfile, sampleEvents } from './seed.js';
 
@@ -47,8 +47,16 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
   const staff = new Map(); // event id -> Map(user id -> { label, added_at })
   const invites = new Map(); // invite id -> { id, event_id, email, label, token_hash, created_at, expires }
   const payments = new Map(); // reference -> { reference, booking_id, amount_subunits, currency, status, created_at, paid_at }
+  const payoutRequests = new Map(); // id -> protected organizer payout request; demo store only
+  const refundRecords = []; // immutable demo ledger of refunds recorded after external settlement
   const applications = new Map(); // id -> request to become a host (same columns as the Supabase table)
   const audit = []; // what admins did, oldest first
+  const eventChanges = []; // the public log of moved dates, new places and cancellations (same columns as the Supabase table)
+  const inbox = []; // every notification, oldest first (same columns as the Supabase table)
+  const prefsByUser = new Map(); // user id -> notification choices
+  const pushSubs = new Map(); // endpoint -> { id, user_id, p256dh, auth, created_at }
+  const deliveries = []; // push / WhatsApp messages waiting to go out, like the database's delivery queue
+  let nextId = 1; // ids for the three lists above
   const HOLD_MS = 15 * 60_000; // how long seats are kept for someone who is paying
   // Demo mode has no email service: a reset "email" is printed in the terminal instead (tests can pass onMail).
   const sendMail = onMail ?? (demo ? (m) => console.log(`\n[demo email] To: ${m.to}\n  ${m.subject}\n  ${m.link}\n`) : () => {});
@@ -105,6 +113,48 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
     return n;
   };
   const ended = (e) => new Date(e.end_date).getTime() < now().getTime();
+  const cancelledEvent = (e) => e.cancelled_at != null;
+  const eventCancelled = () => new HttpError(409, 'This event was cancelled by the host.', 'event_cancelled');
+  const DEFAULT_PREFS = { tickets_push: true, news_in_app: true, news_push: false, tickets_whatsapp: false, whatsapp_number: null, whatsapp_consent_at: null };
+  const prefsOf = (userId) => ({ ...DEFAULT_PREFS, ...(prefsByUser.get(userId) ?? {}) });
+  const pushDevices = (userId) => [...pushSubs.values()].filter((x) => x.user_id === userId);
+
+  /**
+   * One message for one person, honouring what they chose. Mirrors ent_notify() in the setup SQL: the in-app
+   * notification is always written (news only if they want it); browser push and WhatsApp are queued only if they opted in.
+   */
+  function notify(userId, kind, title, body, url, eventId, actorId) {
+    if (!userId) return null;
+    const prefs = prefsOf(userId);
+    const news = kind === 'host_new_event';
+    if (news && !prefs.news_in_app) return null;
+    const row = { id: nextId++, user_id: userId, kind, title: title.slice(0, 200), body: String(body ?? '').slice(0, 1000), url: url ?? null, event_id: eventId ?? null, actor_id: actorId ?? null, created_at: now().toISOString(), read_at: null };
+    inbox.push(row);
+    const cutoff = now().getTime() - 90 * 86_400_000;
+    for (let i = inbox.length - 1; i >= 0; i -= 1) if (inbox[i].user_id === userId && new Date(inbox[i].created_at).getTime() < cutoff) inbox.splice(i, 1);
+    if (news ? prefs.news_push : prefs.tickets_push) {
+      for (const sub of pushDevices(userId)) deliveries.push({ id: nextId++, notification_id: row.id, channel: 'push', subscription_id: sub.id, target: null, status: 'queued', claimed_at: null, error: null });
+    }
+    if (!news && kind !== 'request_decided' && prefs.tickets_whatsapp && prefs.whatsapp_number && prefs.whatsapp_consent_at) {
+      deliveries.push({ id: nextId++, notification_id: row.id, channel: 'whatsapp', subscription_id: null, target: prefs.whatsapp_number, status: 'queued', claimed_at: null, error: null });
+    }
+    return row.id;
+  }
+
+  const refundStateOf = (bookingId) => {
+    const mine = [...payments.values()].filter((p) => p.booking_id === bookingId && ['refund_due', 'refunded'].includes(p.status));
+    if (!mine.length) return null;
+    return mine.some((p) => p.status === 'refund_due') ? 'due' : 'refunded';
+  };
+  const money = (amount) => `KSh ${Number(amount).toLocaleString('en-US')}`;
+  const stamp = (iso) =>
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Nairobi', weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date(iso))
+      .reduce((acc, part) => ({ ...acc, [part.type]: part.value }), {});
+  const when = (iso) => {
+    const t = stamp(iso);
+    return `${t.weekday} ${t.day} ${t.month} ${t.hour}:${t.minute}`;
+  };
   const logAdmin = (adminId, action, targetId, detail = {}) =>
     audit.push({ id: audit.length + 1, action, admin_email: emailOf(adminId), target_email: emailOf(targetId), detail, created_at: now().toISOString() });
 
@@ -234,7 +284,7 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
         const cat = category && category !== 'All events' ? category : null;
         const t = now().getTime();
         return [...events.values()]
-          .filter((e) => new Date(e.end_date).getTime() >= t)
+          .filter((e) => new Date(e.end_date).getTime() >= t && !cancelledEvent(e))
           .filter((e) => !cat || sameCategory(e.category, cat))
           .filter((e) => !needle || [e.title, e.description, e.location, e.category].some((v) => (v ?? '').toLowerCase().includes(needle)))
           .sort((a, b) => a.start_date.localeCompare(b.start_date))
@@ -244,6 +294,11 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
       async get(id) {
         const e = events.get(id);
         return e ? eventView(e, seatsTaken(e.id)) : null;
+      },
+
+      /** The public log of date, time and place changes (and the cancellation), newest first. */
+      async changes(id) {
+        return eventChanges.filter((c) => c.event_id === id).sort((a, b) => b.id - a.id).slice(0, 20).map(changeView);
       },
     },
 
@@ -278,7 +333,7 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
         const past = all.filter(ended).sort((a, b) => b.start_date.localeCompare(a.start_date)).slice(0, 12);
         return {
           host: { ...hostView(row), approved: approvedHost(id), follower_count: followerCount(id), following: Boolean(ctx?.user && follows.get(ctx.user.id)?.has(id)) },
-          events: all.filter((e) => !ended(e)).map((e) => eventView(e, seatsTaken(e.id))),
+          events: all.filter((e) => !ended(e) && !cancelledEvent(e)).map((e) => eventView(e, seatsTaken(e.id))),
           past_events: past.map((e) => eventView(e, seatsTaken(e.id))),
         };
       },
@@ -287,7 +342,7 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
       async list(limit = 12) {
         const out = [];
         for (const row of hostProfiles.values()) {
-          const upcoming = hostEvents(row.user_id).filter((e) => !ended(e)).length;
+          const upcoming = hostEvents(row.user_id).filter((e) => !ended(e) && !cancelledEvent(e)).length;
           if (upcoming) out.push({ id: row.user_id, display_name: row.display_name, logo_url: row.logo_url ?? null, upcoming, followers: followerCount(row.user_id), approved: approvedHost(row.user_id) });
         }
         return out.sort((a, b) => b.upcoming - a.upcoming || b.followers - a.followers || a.display_name.localeCompare(b.display_name)).slice(0, limit);
@@ -349,7 +404,7 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
     home: {
       async upcoming() {
         return [...events.values()]
-          .filter((e) => !ended(e))
+          .filter((e) => !ended(e) && !cancelledEvent(e))
           .sort((a, b) => a.start_date.localeCompare(b.start_date))
           .map((e) => ({ event: eventView(e, seatsTaken(e.id)), host_id: hostProfiles.has(e.organizer_id) ? e.organizer_id : null }));
       },
@@ -359,14 +414,14 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
         const totals = new Map();
         for (const b of bookings.values()) {
           const e = events.get(b.event_id);
-          if (b.booking_status !== 'confirmed' || !e || ended(e) || new Date(b.booking_date).getTime() < since) continue;
+          if (b.booking_status !== 'confirmed' || !e || ended(e) || cancelledEvent(e) || new Date(b.booking_date).getTime() < since) continue;
           totals.set(b.event_id, (totals.get(b.event_id) ?? 0) + b.number_of_attendees);
         }
         return [...totals].map(([event_id, tickets]) => ({ event_id, tickets }));
       },
 
       async featured() {
-        return featured.filter((id) => events.has(id) && !ended(events.get(id)));
+        return featured.filter((id) => events.has(id) && !ended(events.get(id)) && !cancelledEvent(events.get(id)));
       },
 
       async signals(ctx) {
@@ -391,6 +446,7 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
         const e = events.get(eventId);
         if (!e) throw notFound('That event');
         if (new Date(e.end_date).getTime() < now().getTime()) throw new HttpError(409, 'This event has already finished.', 'event_ended');
+        if (cancelledEvent(e)) throw eventCancelled();
 
         if (e.price > 0 && paymentsEnabled) throw paymentRequired();
         const mine = [...bookings.values()].find((b) => b.event_id === eventId && b.user_id === user.id);
@@ -426,6 +482,7 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
         const e = events.get(eventId);
         if (!e) throw notFound('That event');
         if (new Date(e.end_date).getTime() < now().getTime()) throw new HttpError(409, 'This event has already finished.', 'event_ended');
+        if (cancelledEvent(e)) throw eventCancelled();
         if (!(e.price > 0)) throw new HttpError(409, 'This event is free, so there is nothing to pay.', 'payment_not_needed');
         const mine = [...bookings.values()].find((b) => b.event_id === eventId && b.user_id === user.id);
         if (mine?.booking_status === 'confirmed') throw new HttpError(409, 'You already have a booking for this event.', 'already_booked');
@@ -456,7 +513,7 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
         return [...bookings.values()]
           .filter((b) => b.user_id === user.id && (b.booking_status !== 'pending' || holding(b)))
           .sort((a, b) => b.booking_date.localeCompare(a.booking_date))
-          .map((b) => bookingView(b, events.get(b.event_id)));
+          .map((b) => bookingView({ ...b, refund: refundStateOf(b.id) }, events.get(b.event_id)));
       },
 
       async cancel(ctx, id) {
@@ -497,7 +554,7 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
       },
 
       /** Money has arrived (Paystack said so): confirm the seats, or record that it is owed back. Safe to repeat. */
-      async confirm({ reference, amount, currency }) {
+      async confirm({ reference, amount, currency, commissionBps = 0 }) {
         const p = payments.get(reference);
         if (!p) throw new HttpError(404, 'We couldn’t find that payment.', 'not_found');
         const b = bookings.get(p.booking_id);
@@ -507,26 +564,60 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
           throw new HttpError(409, 'The amount paid doesn’t match the booking.', 'amount_mismatch');
         }
         const e = events.get(b.event_id);
-        const stamp = now().toISOString();
-        if (b.booking_status === 'confirmed' || new Date(e.end_date).getTime() < now().getTime() || p.amount_subunits !== Math.round(b.total_price * 100)) {
-          Object.assign(p, { status: 'refund_due', paid_at: stamp });
+        const paidAt = now().toISOString();
+        if (b.booking_status === 'confirmed' || new Date(e.end_date).getTime() < now().getTime() || cancelledEvent(e) || p.amount_subunits !== Math.round(b.total_price * 100)) {
+          Object.assign(p, { status: 'refund_due', paid_at: paidAt });
           return result();
         }
         if (e.max_attendees != null) {
           const taken = seatsTaken(b.event_id) - (holding(b) ? b.number_of_attendees : 0);
           if (taken + b.number_of_attendees > e.max_attendees) {
             Object.assign(b, { booking_status: 'cancelled', hold_expires_at: null });
-            Object.assign(p, { status: 'refund_due', paid_at: stamp });
+            Object.assign(p, { status: 'refund_due', paid_at: paidAt });
             return result();
           }
         }
         Object.assign(b, { booking_status: 'confirmed', hold_expires_at: null });
-        Object.assign(p, { status: 'paid', paid_at: stamp });
+        Object.assign(p, { status: 'paid', paid_at: paidAt, commission_bps: commissionBps, commission_subunits: Math.round(p.amount_subunits * commissionBps / 10_000) });
         return result();
       },
     },
 
     organizer: {
+      async financialSummary(ctx, commissionBps = 0) {
+        const user = needHost(ctx);
+        const mine = new Set([...events.values()].filter((e) => e.organizer_id === user.id).map((e) => e.id));
+        let gross = 0;
+        let fee = 0;
+        let refundDue = 0;
+        for (const p of payments.values()) {
+          const b = bookings.get(p.booking_id);
+          if (!b || !mine.has(b.event_id)) continue;
+          if (p.status === 'paid') {
+            gross += p.amount_subunits;
+            fee += Number(p.commission_subunits ?? 0);
+          } else if (p.status === 'refund_due') {
+            gross += p.amount_subunits;
+            refundDue += p.amount_subunits;
+          }
+        }
+        const requests = [...payoutRequests.values()].filter((p) => p.organizer_id === user.id).sort((a,b) => b.requested_at.localeCompare(a.requested_at));
+        const reserved = requests.filter((p) => ['pending','approved','paid'].includes(p.status)).reduce((n,p) => n + p.amount_subunits, 0);
+        return { currency: 'KES', gross_subunits: gross, commission_subunits: fee, refund_due_subunits: refundDue, net_earnings_subunits: Math.max(0, gross - fee - refundDue), pending_subunits: requests.filter(p => p.status === 'pending').reduce((n,p) => n+p.amount_subunits,0), approved_subunits: requests.filter(p => p.status === 'approved').reduce((n,p) => n+p.amount_subunits,0), paid_out_subunits: requests.filter(p => p.status === 'paid').reduce((n,p) => n+p.amount_subunits,0), available_subunits: Math.max(0, gross - fee - refundDue - reserved), commission_bps: commissionBps, payouts: requests.slice(0,25).map(({destination, ...p}) => ({...p, destination_masked: destination.replace(/.(?=.{4})/g, '•')})) };
+      },
+
+      async requestPayout(ctx, { amount_subunits, method, destination, commissionBps = 0 }) {
+        const user = needHost(ctx);
+        const summary = await this.financialSummary(ctx, commissionBps);
+        if (!Number.isSafeInteger(amount_subunits) || amount_subunits < 10000) throw new HttpError(400, 'The minimum payout request is KSh 100.', 'validation_error');
+        if (amount_subunits > summary.available_subunits) throw new HttpError(409, 'That amount is greater than your available balance.', 'insufficient_balance');
+        const stamp = now().toISOString();
+        const row = { id: randomUUID(), organizer_id: user.id, amount_subunits, currency: 'KES', method, destination, status: 'pending', requested_at: stamp, reviewed_at: null, reviewed_by: null, admin_note: null, external_reference: null };
+        payoutRequests.set(row.id, row);
+        const { destination: _privateDestination, ...safeRow } = row;
+        return { ...safeRow, destination_masked: destination.replace(/.(?=.{4})/g, '•') };
+      },
+
       async summary(ctx) {
         const user = needHost(ctx);
         const mine = hostEvents(user.id);
@@ -553,21 +644,72 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
 
       async create(ctx, input) {
         const user = needHost(ctx);
-        const e = { id: randomUUID(), organizer_id: user.id, created_at: now().toISOString(), ...input };
+        const e = { id: randomUUID(), organizer_id: user.id, created_at: now().toISOString(), cancelled_at: null, cancel_reason: null, ...input };
         events.set(e.id, e);
+        const host = hostProfiles.get(user.id)?.display_name ?? 'A host you follow';
+        for (const [followerId, set] of follows) if (set.has(user.id)) notify(followerId, 'host_new_event', `${host} posted a new event`, e.title, `/events/${e.id}`, e.id, user.id);
         return eventView(e, 0);
       },
 
       async update(ctx, id, input) {
         const e = owned(ctx, id);
+        if (cancelledEvent(e)) throw eventCancelled();
         const taken = seatsTaken(id);
         if (input.max_attendees != null && input.max_attendees < taken) {
           const message = `${taken} ticket${taken === 1 ? ' is' : 's are'} already booked, so the limit can’t go below that.`;
           throw new HttpError(409, message, 'capacity_below_booked', { max_attendees: message });
         }
         if (e.image_url !== input.image_url) forgetImage(e.image_url);
+        const before = { ...e };
         Object.assign(e, input);
+        // The date, time and place are what guests plan around: log the change for everyone and tell the people holding a ticket.
+        const changes = {};
+        const lines = [];
+        const same = (a, b) => new Date(a).getTime() === new Date(b).getTime();
+        if (!same(before.start_date, e.start_date)) { changes.start_date = { from: before.start_date, to: e.start_date }; lines.push(`Starts ${when(e.start_date)} (was ${when(before.start_date)})`); }
+        if (!same(before.end_date, e.end_date)) { changes.end_date = { from: before.end_date, to: e.end_date }; lines.push(`Ends ${when(e.end_date)} (was ${when(before.end_date)})`); }
+        if ((before.location ?? null) !== (e.location ?? null)) { changes.location = { from: before.location ?? null, to: e.location ?? null }; lines.push(`Place: ${e.location || 'not set'} (was ${before.location || 'not set'})`); }
+        if (Object.keys(changes).length) {
+          eventChanges.push({ id: nextId++, event_id: id, kind: 'updated', changed_at: now().toISOString(), changed_by: ctx.user.id, changes, reason: null });
+          if (!ended(e)) {
+            const guests = new Set([...bookings.values()].filter((b) => b.event_id === id && ['confirmed', 'pending'].includes(b.booking_status) && b.user_id !== ctx.user.id).map((b) => b.user_id));
+            for (const guest of guests) notify(guest, 'event_changed', `${e.title} has changed`, lines.join('\n'), `/events/${id}`, id, ctx.user.id);
+          }
+        }
         return eventView(e, taken);
+      },
+
+      /**
+       * Cancel an event. Everyone holding a ticket (who has not already checked in) is cancelled and told, and paid tickets
+       * go on the refund list. The event stays, marked cancelled. Mirrors organizer_cancel_event() in the setup SQL.
+       */
+      async cancel(ctx, id, reason) {
+        const e = owned(ctx, id);
+        if (cancelledEvent(e)) throw new HttpError(409, 'This event is already cancelled.', 'already_cancelled');
+        if (ended(e)) throw new HttpError(409, 'This event has already finished.', 'event_ended');
+        const why = String(reason ?? '').trim();
+        if (!why) throw new HttpError(400, 'Tell guests why the event is cancelled.', 'validation_error', { reason: 'Tell guests why the event is cancelled.' });
+        if (why.length > 500) throw new HttpError(400, 'Keep the reason under 500 characters.', 'validation_error', { reason: 'Keep the reason under 500 characters.' });
+        Object.assign(e, { cancelled_at: now().toISOString(), cancel_reason: why });
+        if (featured.includes(id)) featured.splice(featured.indexOf(id), 1);
+        let cancelledBookings = 0;
+        let refundsDue = 0;
+        for (const b of bookings.values()) {
+          if (b.event_id !== id || !['confirmed', 'pending'].includes(b.booking_status) || b.checked_in_at) continue;
+          let owed = 0;
+          for (const p of payments.values()) {
+            if (p.booking_id === b.id && p.status === 'paid') {
+              owed += p.amount_subunits;
+              p.status = 'refund_due';
+            }
+          }
+          Object.assign(b, { booking_status: 'cancelled', hold_expires_at: null });
+          cancelledBookings += 1;
+          if (owed > 0) refundsDue += 1;
+          notify(b.user_id, 'event_cancelled', `${e.title} was cancelled`, `The host cancelled it. Reason: ${why}${owed > 0 ? ` Your payment of ${money(owed / 100)} will be refunded by the host. You can follow it in My bookings.` : ''}`, `/events/${id}`, id, ctx.user.id);
+        }
+        eventChanges.push({ id: nextId++, event_id: id, kind: 'cancelled', changed_at: now().toISOString(), changed_by: ctx.user.id, changes: {}, reason: why });
+        return { cancelled_bookings: cancelledBookings, refunds_due: refundsDue };
       },
 
       async remove(ctx, id) {
@@ -596,11 +738,19 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
           });
       },
 
-      async markRefunded(ctx, id, reference) {
+      async refundHistory(ctx, id) {
+        owned(ctx, id);
+        return refundRecords.filter((r) => r.event_id === id).slice().sort((a,b) => String(b.recorded_at).localeCompare(String(a.recorded_at)));
+      },
+
+      async markRefunded(ctx, id, reference, details) {
         owned(ctx, id);
         const p = payments.get(reference);
         if (!p || p.status !== 'refund_due' || bookings.get(p.booking_id)?.event_id !== id) throw notFound('That payment');
+        if (refundRecords.some((r) => r.external_reference.toLowerCase() === details.external_reference.toLowerCase())) throw new HttpError(409, 'That refund reference has already been recorded.', 'duplicate_refund_reference');
         p.status = 'refunded';
+        refundRecords.push({ event_id: id, reference, method: details.method, external_reference: details.external_reference, amount: p.amount_subunits / 100, recorded_at: now().toISOString(), note: details.note ?? null });
+        notify(bookings.get(p.booking_id).user_id, 'refund_sent', 'Your refund has been sent', `The host of ${events.get(id).title} recorded your refund of ${money(p.amount_subunits / 100)}. It can take a little while to reach your account.`, '/bookings', id, ctx.user.id);
       },
 
       async attendees(ctx, id) {
@@ -693,6 +843,30 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
 
     // The admin area. Every call checks the caller's role itself.
     admin: {
+      async organizerFinancialPosition(organizerId) {
+        const mine = new Set([...events.values()].filter(e => e.organizer_id === organizerId).map(e => e.id));
+        let gross=0, fee=0, refund=0;
+        for (const p of payments.values()) { const b=bookings.get(p.booking_id); if(!b || !mine.has(b.event_id)) continue; if(p.status==='paid'){gross+=p.amount_subunits;fee+=Number(p.commission_subunits??0);} else if(p.status==='refund_due'){gross+=p.amount_subunits;refund+=p.amount_subunits;} }
+        const reserved=[...payoutRequests.values()].filter(p=>p.organizer_id===organizerId && ['pending','approved','paid'].includes(p.status)).reduce((n,p)=>n+p.amount_subunits,0);
+        return {net_earnings_subunits:Math.max(0,gross-fee-refund),reserved_subunits:reserved};
+      },
+
+      async payoutRequests(ctx, { status = 'all' } = {}) {
+        needAdmin(ctx);
+        return [...payoutRequests.values()].filter(p => status === 'all' || p.status === status).sort((a,b) => b.requested_at.localeCompare(a.requested_at)).slice(0,200).map(({destination, ...p}) => { const u=users.get(p.organizer_id); return { ...p, destination_masked: destination.replace(/.(?=.{4})/g,'•'), email:u?.email ?? '', organizer_name:[u?.first_name,u?.last_name].filter(Boolean).join(' ') }; });
+      },
+
+      async reviewPayout(ctx, id, { decision, note }) {
+        const admin=needAdmin(ctx); const p=payoutRequests.get(id); if(!p) throw notFound('That payout request'); if(p.status!=='pending') throw new HttpError(409,'That payout request has already been reviewed.','already_reviewed');
+        if (decision === 'approved') { const summary = await this.organizerFinancialPosition(p.organizer_id); if (summary.reserved_subunits > summary.net_earnings_subunits) throw new HttpError(409,'The organizer’s available balance changed because of a refund liability. Reconcile the balance before approving.','payout_balance_changed'); }
+        Object.assign(p,{status:decision,admin_note:note??null,reviewed_at:now().toISOString(),reviewed_by:admin.id}); logAdmin(admin.id,`payout_${decision}`,p.organizer_id,{payout_id:id,amount_subunits:p.amount_subunits}); notify(p.organizer_id,'payout_update',decision==='approved'?'Your payout request was approved':'Your payout request was declined',decision==='approved'?'Your payout request has been approved. Digi will record the M-Pesa settlement once it has been sent.':`Your payout request was declined. ${note??''}`.trim(),'/organize',null,admin.id); const {destination,...safe}=p; return { ...safe, destination_masked:destination.replace(/.(?=.{4})/g,'•') };
+      },
+
+      async markPayoutPaid(ctx, id, externalReference) {
+        const admin=needAdmin(ctx); const p=payoutRequests.get(id); if(!p) throw notFound('That payout request'); if(p.status!=='approved') throw new HttpError(409,'Only an approved payout can be marked as paid.','payout_not_approved');
+        Object.assign(p,{status:'paid',external_reference:externalReference,reviewed_at:now().toISOString(),reviewed_by:admin.id}); logAdmin(admin.id,'payout_paid',p.organizer_id,{payout_id:id,external_reference:externalReference}); notify(p.organizer_id,'payout_paid','Your payout was recorded as paid',`Digi recorded your M-Pesa payout. Reference: ${externalReference}.`,'/organize',null,admin.id); const {destination,...safe}=p; return { ...safe, destination_masked:destination.replace(/.(?=.{4})/g,'•') };
+      },
+
       async overview(ctx) {
         needAdmin(ctx);
         const t = now().getTime();
@@ -743,6 +917,15 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
           }
         }
         logAdmin(admin.id, `application_${decision}`, a.user_id, { application_id: a.id, brand_name: a.brand_name });
+        notify(
+          a.user_id,
+          'request_decided',
+          decision === 'approved' ? 'You are now a host on digi' : 'An update on your host request',
+          decision === 'approved' ? 'Your request was approved. Open Organize to create your first event.' : `Your request was not approved this time. ${note ?? ''}`.trim(),
+          decision === 'approved' ? '/organize' : '/become-organizer',
+          null,
+          admin.id,
+        );
         return applicationView(a);
       },
 
@@ -772,7 +955,7 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
       async featured(ctx) {
         needAdmin(ctx);
         return [...events.values()]
-          .filter((e) => !ended(e))
+          .filter((e) => !ended(e) && !cancelledEvent(e))
           .sort((a, b) => Number(featured.includes(b.id)) - Number(featured.includes(a.id)) || a.start_date.localeCompare(b.start_date))
           .map((e) => ({ event: eventView(e, seatsTaken(e.id)), featured: featured.includes(e.id) }));
       },
@@ -783,6 +966,7 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
         if (!e) throw notFound('That event');
         if (on) {
           if (ended(e)) throw new HttpError(409, 'This event has already finished.', 'event_ended');
+          if (cancelledEvent(e)) throw eventCancelled();
           if (!featured.includes(eventId)) {
             if (featured.filter((id) => events.has(id) && !ended(events.get(id))).length >= 6) {
               throw new HttpError(409, 'Six events are already featured. Remove one first.', 'too_many_featured');
@@ -918,6 +1102,100 @@ export function createMemoryStore({ now = () => new Date(), seed = true, demo = 
         invites.delete(i.id);
         return { id: e.id, title: e.title };
       },
+    },
+  };
+
+  // Each person's notification centre, their choices, the browsers they allowed, and the queue the server sends from.
+  store.notifications = {
+    async list(ctx, limit = 30) {
+      const user = need(ctx);
+      const mine = inbox.filter((n) => n.user_id === user.id);
+      return { notifications: mine.slice().reverse().slice(0, limit).map(notificationView), unread: mine.filter((n) => !n.read_at).length };
+    },
+
+    async unread(ctx) {
+      const user = need(ctx);
+      return inbox.filter((n) => n.user_id === user.id && !n.read_at).length;
+    },
+
+    async markRead(ctx, { ids = [], all = false }) {
+      const user = need(ctx);
+      let n = 0;
+      for (const row of inbox) {
+        if (row.user_id !== user.id || row.read_at || !(all || ids.includes(row.id))) continue;
+        row.read_at = now().toISOString();
+        n += 1;
+      }
+      return n;
+    },
+
+    async getPrefs(ctx) {
+      const user = need(ctx);
+      return prefsView({ ...prefsOf(user.id), push_devices: pushDevices(user.id).length });
+    },
+
+    async setPrefs(ctx, input) {
+      const user = need(ctx);
+      const cur = prefsOf(user.id);
+      const next = { ...cur };
+      for (const key of ['tickets_push', 'news_in_app', 'news_push', 'tickets_whatsapp']) if (typeof input[key] === 'boolean') next[key] = input[key];
+      if ('whatsapp_number' in input) next.whatsapp_number = input.whatsapp_number ?? null;
+      if (next.tickets_whatsapp) {
+        if (!next.whatsapp_number) throw new HttpError(400, 'Enter your WhatsApp number with + and the country code, for example +254712345678.', 'validation_error', { whatsapp_number: 'Enter your WhatsApp number with + and the country code, for example +254712345678.' });
+        if (input.whatsapp_consent === true) next.whatsapp_consent_at = now().toISOString();
+        else if (!cur.whatsapp_consent_at || next.whatsapp_number !== cur.whatsapp_number) {
+          throw new HttpError(400, 'Tick the box to confirm this is your number and that you want WhatsApp messages.', 'whatsapp_consent_required', { whatsapp_consent: 'Tick the box to confirm this is your number and that you want WhatsApp messages.' });
+        }
+      } else {
+        next.whatsapp_number = null; // switching it off withdraws the agreement and forgets the number
+        next.whatsapp_consent_at = null;
+      }
+      prefsByUser.set(user.id, next);
+    },
+
+    async subscribe(ctx, { endpoint, keys }, userAgent = null) {
+      const user = need(ctx);
+      const existing = pushSubs.get(endpoint);
+      pushSubs.set(endpoint, { id: existing?.id ?? nextId++, user_id: user.id, p256dh: keys.p256dh, auth: keys.auth, user_agent: userAgent, created_at: existing?.created_at ?? now().toISOString() });
+      const mine = pushDevices(user.id).sort((a, b) => b.id - a.id);
+      for (const old of mine.slice(5)) pushSubs.delete([...pushSubs].find(([, v]) => v.id === old.id)[0]);
+    },
+
+    async unsubscribe(ctx, endpoint) {
+      const user = need(ctx);
+      if (pushSubs.get(endpoint)?.user_id === user.id) pushSubs.delete(endpoint);
+    },
+
+    /** The messages that the caller's own action created, handed out once. Mirrors claim_my_deliveries(). */
+    async claim(ctx, limit = 200) {
+      const user = need(ctx);
+      const out = [];
+      for (const d of deliveries) {
+        if (out.length >= Math.min(Math.max(limit, 1), 500)) break;
+        const n = inbox.find((x) => x.id === d.notification_id);
+        if (!n || n.actor_id !== user.id) continue;
+        const stale = d.status === 'sending' && d.claimed_at && now().getTime() - new Date(d.claimed_at).getTime() > 600_000;
+        if (d.status !== 'queued' && !stale) continue;
+        const sub = d.subscription_id ? [...pushSubs.values()].find((x) => x.id === d.subscription_id) : null;
+        if (d.channel === 'push' && !sub) continue;
+        Object.assign(d, { status: 'sending', claimed_at: now().toISOString() });
+        const endpoint = sub ? [...pushSubs].find(([, v]) => v === sub)[0] : null;
+        out.push({ id: d.id, channel: d.channel, endpoint, p256dh: sub?.p256dh ?? null, auth: sub?.auth ?? null, phone: d.target, title: n.title, body: n.body, url: n.url });
+      }
+      return out;
+    },
+
+    async finish(ctx, id, status, error = null, gone = false) {
+      const user = need(ctx);
+      const d = deliveries.find((x) => x.id === id);
+      const n = d && inbox.find((x) => x.id === d.notification_id);
+      if (!d || !n || n.actor_id !== user.id || d.status !== 'sending') throw notFound('That delivery');
+      Object.assign(d, { status, error: error ? String(error).slice(0, 300) : null });
+      if (gone && d.subscription_id) {
+        const entry = [...pushSubs].find(([, v]) => v.id === d.subscription_id);
+        if (entry) pushSubs.delete(entry[0]);
+        for (let i = deliveries.length - 1; i >= 0; i -= 1) if (deliveries[i].subscription_id === d.subscription_id) deliveries.splice(i, 1);
+      }
     },
   };
 

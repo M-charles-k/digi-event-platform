@@ -63,6 +63,7 @@ async function load() {
     showTotals(summary.totals);
     showChart(summary.sales_by_day);
     showEvents(summary.events);
+    void loadFinance();
   } catch (err) {
     for (const box of [chartBox, hosted]) clear(box);
     hosted.append(statePanel({
@@ -148,6 +149,35 @@ function card(event) {
         h("span", null, h("strong", null, String(event.checked_in)), " checked in"))),
     h("div", { class: "hostcard__actions" },
       h("a", { class: "btn btn--primary btn--sm", href: manage }, icon("users"), "Guests and door"),
-      h("a", { class: "btn btn--ghost btn--sm", href: `${manage}/edit` }, icon("pencil"), "Edit"),
+      h("a", { class: "btn btn--ghost btn--sm", href: `/api/organizer/events/${encodeURIComponent(event.id)}/analytics.csv` }, icon("download"), "Performance report"),
+      event.cancelled ? null : h("a", { class: "btn btn--ghost btn--sm", href: `${manage}/edit` }, icon("pencil"), "Edit"),
       h("a", { class: "btn btn--ghost btn--sm", href: `/events/${encodeURIComponent(event.id)}` }, icon("external"), "View page")));
 }
+
+
+/* ---------- Financial summary and payout requests ---------- */
+async function loadFinance() {
+  const box = $("#finance"); if (!box) return;
+  try {
+    const { finance, payouts_enabled } = await api.get("/api/organizer/finance");
+    const money = (n) => `KSh ${(Number(n || 0) / 100).toLocaleString("en-KE", {minimumFractionDigits:2,maximumFractionDigits:2})}`;
+    const stats = h("dl", { class:"kpis kpis--finance" },
+      financeTile("Gross paid", finance.gross_subunits), financeTile("Digi commission", finance.commission_subunits),
+      financeTile("Net earnings", finance.net_earnings_subunits), financeTile("Available", finance.available_subunits));
+    const note = h("p", { class:"account__lead" }, `Current commission rate: ${(Number(finance.commission_bps || 0)/100).toFixed(2)}%. Refund reserve: ${money(finance.refund_due_subunits)}. Payouts pending: ${money(finance.pending_subunits)} · approved: ${money(finance.approved_subunits)} · already paid: ${money(finance.paid_out_subunits)}. Only verified payments are included.`);
+    const content = [stats,note];
+    if (payouts_enabled) {
+      const amount = h("input", { class:"input", type:"number", min:"100", step:"1", required:true, placeholder:"Amount in KSh" });
+      const phone = h("input", { class:"input", type:"tel", inputmode:"tel", required:true, placeholder:"M-Pesa number e.g. 0712345678", autocomplete:"tel" });
+      const submit = h("button", { class:"btn btn--primary btn--sm", type:"submit" }, "Request payout");
+      const form = h("form", { class:"finance-request" }, h("h3",null,"Request a payout"),h("label",null,"Amount (KSh)",amount),h("label",null,"M-Pesa number",phone),submit);
+      form.addEventListener("submit", async (event) => { event.preventDefault(); submit.disabled=true; try { await api.post("/api/organizer/payouts",{amount:Number(amount.value),method:"mpesa",destination:phone.value}); toast("Payout request submitted for review."); await loadFinance(); } catch(e) { toast(e.message,"error"); submit.disabled=false; } });
+      content.push(form);
+    } else content.push(h("p",{class:"account__lead"},"Payout requests will be enabled after Digi completes settlement configuration. Your financial summary is available now."));
+    const history = h("div",{class:"finance-history"},h("h3",null,"Payout history"));
+    if (!finance.payouts?.length) history.append(h("p",{class:"account__lead"},"No payout requests yet."));
+    else for (const p of finance.payouts) history.append(h("div",{class:"finance-row"},h("strong",null,money(p.amount_subunits)),h("span",null,p.destination_masked || "M-Pesa"),h("span",{class:`pill pill--${p.status === "paid" ? "done" : p.status === "rejected" ? "pending" : "in"}`},p.status)));
+    content.push(history); clear(box).append(...content);
+  } catch(e) { clear(box).append(statePanel({iconName:"cash",title:"Financial summary unavailable",text:e.message})); }
+}
+function financeTile(label, subunits) { const el=h("div",{class:"kpi"},h("dt",null,label),h("dd",null,`KSh ${(Number(subunits||0)/100).toLocaleString("en-KE",{minimumFractionDigits:2,maximumFractionDigits:2})}`)); return el; }

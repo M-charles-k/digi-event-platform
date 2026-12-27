@@ -13,6 +13,10 @@ import { holdLine, startPayment } from "../features/payments.js";
 const list = $("#list");
 const alertBox = $("#alert");
 const LABEL = { confirmed: "confirmed", pending: "awaiting payment", cancelled: "cancelled" };
+const REFUND = {
+  due: "The host still has to send your money back. You’ll get a notification when they mark it as sent.",
+  refunded: "The host marked your refund as sent. It can take a little while to reach your account.",
+};
 let stops = []; // the seat-hold countdowns on screen
 
 // On the night, a guest's ticket checks on itself and opens the moment the door staff scan it.
@@ -83,7 +87,9 @@ function row(booking, { isNew = false } = {}) {
     h("div", { class: "booking-row__main" },
       h("h2", null, h("a", { href: `/events/${event.id}` }, event.title)),
       h("p", null, event.location || "Location to be announced"),
-      h("span", { class: `pill pill--${booking.booking_status}` }, LABEL[booking.booking_status] ?? booking.booking_status),
+      h("span", { class: `pill pill--${booking.booking_status}` }, cancelled && event.cancelled ? "cancelled by the host" : LABEL[booking.booking_status] ?? booking.booking_status),
+      cancelled && event.cancelled && event.cancel_reason ? h("p", { class: "booking-row__why" }, `The host says: ${event.cancel_reason}`) : null,
+      booking.refund ? h("p", { class: `booking-row__refund booking-row__refund--${booking.refund}` }, icon("cash"), REFUND[booking.refund]) : null,
       hold?.el,
       payMessage,
       booking.checked_in_at && !cancelled && !held ? inTile(booking, { isNew })

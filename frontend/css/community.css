@@ -73,3 +73,89 @@
 .faq__body a { color: var(--link); font-weight: 700; }
 .help-contact { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .info .page-head h1 em { font-style: normal; color: var(--link); }
+
+/* ---------- v10: notifications, cancelled events, refunds ---------- */
+
+/* The bell in the header: an icon on desktop, an icon with its word in the phone menu. */
+.nav__bell { position: relative; justify-content: center; min-width: 44px; padding-inline: 0.7rem; }
+.nav__bell-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.bell-count {
+  display: inline-grid; place-items: center; min-width: 1.25rem; height: 1.25rem; padding: 0 0.3rem; border-radius: 999px;
+  background: var(--accent); color: var(--accent-ink); font-size: 0.8rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.bell-count[hidden] { display: none; }
+@media (min-width: 821px) { .nav__bell .bell-count { position: absolute; top: 1px; right: -2px; box-sizing: border-box; min-width: 1.35rem; height: 1.35rem; padding: 0 0.3rem; border: 2px solid var(--bg); font-size: 0.8rem; } }
+@media (max-width: 820px) {
+  .nav__bell-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  .nav__bell .bell-count { margin-left: auto; }
+}
+
+/* The list of messages. Each row is a link or a button, so the whole row is the target. */
+.notify__list { display: grid; gap: var(--space-4); }
+.notify__items { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.notice {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--space-3); width: 100%; min-height: 64px;
+  padding: var(--space-3) var(--space-4); text-align: left; text-decoration: none; color: var(--text); font: inherit; cursor: pointer;
+  background: var(--bg-raised); border: var(--border-w) solid var(--border); border-radius: var(--radius-card);
+  transition: border-color var(--dur-fast), background var(--dur-fast), transform var(--dur) var(--ease);
+}
+.notice:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+.notice:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.notice.is-unread { border-color: var(--border-strong); background: color-mix(in oklab, var(--accent) 7%, var(--bg-raised)); }
+.notice__icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--bg-sunk); color: var(--text); }
+.notice__icon .i { width: 1.1rem; height: 1.1rem; }
+.notice__icon--event_cancelled { background: var(--danger-bg); color: var(--danger); }
+.notice__icon--refund_sent { background: var(--success-bg); color: var(--success); }
+.notice__text { display: grid; gap: 0.15rem; min-width: 0; }
+.notice__title { font-weight: 800; overflow-wrap: anywhere; }
+.notice__body { color: var(--text-muted); font-size: 0.92rem; line-height: 1.5; overflow-wrap: anywhere; }
+.notice__when { color: var(--text-muted); font-size: 0.8rem; }
+.notice__dot { width: 0.7rem; height: 0.7rem; margin-top: 0.35rem; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 25%, transparent); }
+
+/* How you want to hear about things. */
+.prefs { gap: var(--space-4); }
+.prefs h3 { margin: 0 0 0.2rem; font-size: 1rem; }
+.prefs__group { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.prefs__group:first-of-type { padding-top: 0; border-top: 0; }
+.prefs__device { display: grid; gap: var(--space-2); justify-items: start; }
+.optrow { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-3); min-height: 44px; padding: 0.4rem 0; cursor: pointer; }
+.optrow input[type="checkbox"] { width: 1.3rem; height: 1.3rem; margin: 0.1rem 0 0; accent-color: var(--accent); }
+.optrow strong { display: block; font-weight: 700; }
+.optrow small { display: block; margin-top: 0.1rem; color: var(--text-muted); font-size: 0.84rem; line-height: 1.45; }
+.optrow:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-ctl); }
+
+/* A cancelled event: the banner, the greyed cover, the side panel and what the guest is owed. */
+.cancelled {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-4); align-items: start; margin-bottom: var(--space-5); padding: var(--space-4) var(--space-5);
+  background: var(--danger-bg); color: var(--text); border: var(--border-w) solid color-mix(in oklab, var(--danger) 45%, transparent); border-radius: var(--radius-card);
+}
+.cancelled__icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--danger); color: var(--bg); }
+.cancelled__icon .i { width: 1.2rem; height: 1.2rem; }
+.cancelled h2 { margin: 0 0 0.3rem; font-size: 1.25rem; }
+.cancelled p { margin: 0.3rem 0 0; max-width: 62ch; line-height: 1.6; }
+.cancelled__reason { overflow-wrap: anywhere; }
+.detail__cover.is-cancelled img { filter: grayscale(1) brightness(0.8); }
+.pass--cancelled { text-align: left; }
+.booking__check--off { background: var(--danger-bg); color: var(--danger); }
+.booking__check--off .i { stroke-dasharray: none; animation: none; }
+
+.changes { margin-top: var(--space-6); }
+.changes h2 { margin: 0 0 var(--space-3); font-size: 1.3rem; }
+.changes__list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.changes__list > li { display: grid; gap: 0.3rem; padding: var(--space-3) var(--space-4); background: var(--bg-raised); border: var(--border-w) solid var(--border); border-radius: var(--radius-ctl); }
+.changes__list small { color: var(--text-muted); font-weight: 700; }
+.changes__list ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.2rem; }
+.changes__was { color: var(--text-muted); }
+
+.booking-row__why { margin: 0.35rem 0 0; color: var(--text-muted); font-size: 0.92rem; overflow-wrap: anywhere; }
+.booking-row__refund { display: flex; align-items: flex-start; gap: 0.4rem; margin: 0.35rem 0 0; font-size: 0.9rem; font-weight: 700; }
+.booking-row__refund .i { flex: none; width: 1rem; height: 1rem; margin-top: 0.2rem; }
+.booking-row__refund--due { color: var(--text); }
+.booking-row__refund--refunded { color: var(--success); }
+
+/* The host's "cancel this event" dialog. */
+.dlg--cancel { width: min(520px, calc(100% - 2rem)); }
+.dlg--cancel .field { margin-top: var(--space-4); }
+.dlg--cancel textarea { min-height: 5.5rem; resize: vertical; }
+.dlg__list { display: grid; gap: 0.35rem; margin: var(--space-3) 0 0; padding-left: 1.2rem; color: var(--text-muted); line-height: 1.55; }
+.dlg__list strong { color: var(--text); }

@@ -8,6 +8,7 @@ import { initMotion } from "../motion/index.js";
 import { scramble } from "../motion/scramble.js";
 import { deviceWantsLess, isCalm, setCalm } from "../motion/env.js";
 import { mountPageAtmosphere } from "../fx/atmosphere.js";
+import { startBell } from "../features/bell.js";
 
 function markCurrentPage() {
   const path = location.pathname.replace(/\/+$/, "") || "/";
@@ -17,6 +18,41 @@ function markCurrentPage() {
     if (link.dataset.nav === key) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+  for (const link of document.querySelectorAll("[data-mobile-nav]")) {
+    const mobileKey = link.dataset.mobileNav;
+    const active = mobileKey === key || (mobileKey === "home" && key === "events");
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  const staffPage = ["organize", "organize-event", "organize-form", "organize-profile", "admin", "door", "door-event", "staff-accept"].includes(key);
+  document.documentElement.dataset.mobileWorkspace = staffPage ? "staff" : "customer";
+}
+
+
+function wireNavigationProgress() {
+  const bar = document.querySelector("[data-route-progress]");
+  if (!bar) return;
+  const start = () => {
+    bar.classList.remove("is-complete");
+    bar.classList.add("is-active");
+    bar.setAttribute("aria-hidden", "true");
+  };
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest("a[href]");
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (link.target || link.hasAttribute("download")) return;
+    const url = new URL(link.href, location.href);
+    if (url.origin !== location.origin || url.pathname === location.pathname && url.search === location.search && url.hash) return;
+    if (url.pathname === location.pathname && url.search === location.search) return;
+    start();
+  }, { passive: true });
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (form instanceof HTMLFormElement && form.method.toLowerCase() === "get") start();
+  }, true);
+  window.addEventListener("pageshow", () => {
+    bar.classList.remove("is-active", "is-complete");
+  });
 }
 
 function wireMenu() {
@@ -76,6 +112,7 @@ export async function initShell() {
   document.querySelectorAll("[data-year]").forEach((el) => { el.textContent = new Date().getFullYear(); });
   markCurrentPage();
   wireMenu();
+  wireNavigationProgress();
   wireTheme();
   wireCalm();
   initMotion();
@@ -84,6 +121,7 @@ export async function initShell() {
   const user = await getUser();
   setUser(user);
   document.querySelectorAll("[data-user-name]").forEach((el) => { el.textContent = user?.first_name || user?.email || ""; });
+  if (user) startBell();
   return user;
 }
 

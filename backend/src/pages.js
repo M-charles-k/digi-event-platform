@@ -79,7 +79,7 @@ export function eventSlots(event, origin) {
     description,
     startDate: event.start_date,
     endDate: event.end_date,
-    eventStatus: 'https://schema.org/EventScheduled',
+    eventStatus: event.cancelled ? 'https://schema.org/EventCancelled' : 'https://schema.org/EventScheduled',
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
     location: event.location ? { '@type': 'Place', name: event.location, address: event.location } : undefined,
     image: image ? [image] : undefined,
@@ -92,7 +92,8 @@ export function eventSlots(event, origin) {
     },
     url,
   };
-  return { HEAD: headTags({ title: `${event.title} | ${SITE_NAME}`, description, url, image, jsonLd, fallbackImage: origin + SHARE_FALLBACK_IMAGE }) };
+  const title = event.cancelled ? `Cancelled: ${event.title} | ${SITE_NAME}` : `${event.title} | ${SITE_NAME}`;
+  return { HEAD: headTags({ title, description, url, image, jsonLd, fallbackImage: origin + SHARE_FALLBACK_IMAGE }) };
 }
 
 /** A host's public page: their name, description and picture, for search results and shared links. */

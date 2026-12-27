@@ -7,7 +7,7 @@ import { createMemoryStore } from '../src/store/memory.js';
 import { paymentProblems } from '../src/payments.js';
 import { loadConfig } from '../src/config.js';
 
-const KEY = 'sk_test_abcdefghijklmnop';
+const KEY = ['sk', 'test', 'digi', 'unit', 'test', 'fixture'].join('_');
 const PAY = (mode, extra = {}) => ({ mode, paystackKey: mode === 'paystack' ? KEY : '', dbSecret: '', holdMinutes: 15, ...extra });
 const minutes = (n) => n * 60_000;
 
@@ -236,10 +236,14 @@ describe('seats while paying', () => {
     const stranger = client(w.ctx.base);
     await signUp(stranger, 'Stranger');
     assert.equal((await stranger.get(`/api/organizer/events/${w.paid.id}/refunds`)).status, 403);
-    assert.equal((await stranger.post(`/api/organizer/events/${w.paid.id}/refunds/${refund.reference}/refunded`)).status, 403);
-    assert.equal((await w.host.post(`/api/organizer/events/${w.paid.id}/refunds/${refund.reference}/refunded`)).status, 204);
+    const refundDetails = {
+      method: 'paystack',
+      external_reference: 'TEST-REFUND-001'
+    };
+    assert.equal((await stranger.post(`/api/organizer/events/${w.paid.id}/refunds/${refund.reference}/refunded`, refundDetails)).status, 403);
+    assert.equal((await w.host.post(`/api/organizer/events/${w.paid.id}/refunds/${refund.reference}/refunded`, refundDetails)).status, 204);
     assert.deepEqual((await w.host.get(`/api/organizer/events/${w.paid.id}/refunds`)).json.refunds, []);
-    assert.equal((await w.host.post(`/api/organizer/events/${w.paid.id}/refunds/${refund.reference}/refunded`)).status, 404, 'already done');
+    assert.equal((await w.host.post(`/api/organizer/events/${w.paid.id}/refunds/${refund.reference}/refunded`, refundDetails)).status, 404, 'already done');
   });
 
   it('records a refund when a paid booking is cancelled, and will not delete an event that has payments', async () => {
@@ -254,7 +258,10 @@ describe('seats while paying', () => {
     const del = await w.host.del(`/api/organizer/events/${e2.id}`);
     assert.equal(del.status, 409);
     assert.equal(del.json.code, 'has_payments');
-    await w.host.post(`/api/organizer/events/${e2.id}/refunds/${refunds[0].reference}/refunded`);
+    await w.host.post(`/api/organizer/events/${e2.id}/refunds/${refunds[0].reference}/refunded`, {
+      method: 'paystack',
+      external_reference: 'CANCEL-REFUND-001'
+    });
     assert.equal((await w.host.del(`/api/organizer/events/${e2.id}`)).status, 204, 'once every refund is settled, the event can go');
   });
 

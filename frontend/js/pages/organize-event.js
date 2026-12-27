@@ -13,6 +13,8 @@ import { copyText, kpiTile, plural, soldMeter, statusOf, statusPill } from "../f
 import { celebrate, slideTabs } from "../motion/extras.js";
 import { motionOK } from "../motion/env.js";
 import { shareControl } from "../features/share.js";
+import { askToCancel } from "../features/cancel-event.js";
+import { mountPromotionKit } from "../features/promotion-kit.js";
 
 const id = decodeURIComponent((location.pathname.match(/^\/organize\/events\/([^/]+)\/?$/) || [])[1] || "");
 const base = `/api/organizer/events/${encodeURIComponent(id)}`;
@@ -29,6 +31,7 @@ for (const t of Object.values(tiles)) $("#kpis").append(t.el);
 let event = null;
 let guests = [];
 let refunds = []; // paid guests who are owed their money back
+let refundHistory = []; // refunds already sent and reconciled
 let query = "";
 let staffTeam = null;
 let timer = 0;
@@ -58,6 +61,7 @@ async function load() {
     guests = attendees;
     await loadRefunds();
     showHeader();
+    mountPromotionKit($("#promotion-kit"), event);
     $("#manage").hidden = false;
     renderAll(true);
     selectTab(fromHash(), false);
@@ -90,31 +94,54 @@ async function refresh() {
 
 /* ---------- Refunds (only appears when someone is owed money) ---------- */
 async function loadRefunds() {
-  try { refunds = (await api.get(`${base}/refunds`)).refunds; } catch { refunds = []; } // older databases don't have payments yet
+  try {
+    const [due, history] = await Promise.all([api.get(`${base}/refunds`), api.get(`${base}/refund-history`)]);
+    refunds = due.refunds ?? [];
+    refundHistory = history.refunds ?? [];
+  } catch (err) {
+    // Stage 09 databases still load the due list; Stage 10 adds the immutable settlement history.
+    try { refunds = (await api.get(`${base}/refunds`)).refunds ?? []; } catch { refunds = []; }
+    refundHistory = [];
+  }
   renderRefunds();
 }
 
 function renderRefunds() {
   const box = $("#refunds");
-  box.hidden = refunds.length === 0;
-  if (!refunds.length) { box.replaceChildren(); return; }
+  box.hidden = refunds.length === 0 && refundHistory.length === 0;
+  if (box.hidden) { box.replaceChildren(); return; }
   const owed = refunds.reduce((n, r) => n + r.amount, 0);
-  box.replaceChildren(
-    h("h2", { id: "refunds-h" }, `${plural(refunds.length, "refund")} to send · KSh ${num(owed)}`),
-    h("p", { class: "refunds__help" }, "These guests paid but no longer have a seat: they cancelled, or their payment arrived after the seats ran out. Send each refund from your Paystack dashboard (Transactions, open the payment, Refund), then tick it off here."),
-    h("ul", { class: "refunds__list" }, refunds.map(refundRow)));
+  const children = [
+    h("h2", { id: "refunds-h" }, refunds.length ? `${plural(refunds.length, "refund")} to send · KSh ${num(owed)}` : "Refunds"),
+  ];
+  if (refunds.length) {
+    children.push(
+      h("p", { class: "refunds__help" }, "These guests paid but no longer have a seat. Send each refund through the original payment provider or your agreed payment channel first. Then record the settlement reference here. Digi does not transfer the money."),
+      h("ul", { class: "refunds__list" }, refunds.map(refundRow)));
+  }
+  if (refundHistory.length) {
+    children.push(
+      h("h3", { class: "refunds__history-title" }, "Recently recorded refunds"),
+      h("p", { class: "refunds__help" }, "These refunds were marked complete with an external settlement reference. Keep the matching provider or bank receipt for your records."),
+      h("ul", { class: "refunds__list refunds__list--history" }, refundHistory.map(refundHistoryRow)));
+  }
+  box.replaceChildren(...children);
 }
 
 function refundRow(r) {
   const name = `${r.first_name} ${r.last_name}`.trim() || r.email;
   const done = h("button", { class: "btn btn--ghost btn--sm", type: "button", "aria-label": `Mark ${name} as refunded` }, icon("check"), "Mark refunded");
   done.addEventListener("click", async () => {
-    const ok = await confirmDialog({ title: "Mark as refunded?", body: `Only do this after you have sent KSh ${num(r.amount)} back to ${name}. It then leaves this list.`, confirmLabel: "Mark refunded" });
+    const ok = await confirmDialog({ title: "Record a completed refund?", body: `Only continue after you have actually sent KSh ${num(r.amount)} back to ${name}. You will need the provider or bank settlement reference.`, confirmLabel: "Continue" });
     if (!ok) return;
+    const method = (window.prompt("How was the refund sent? Enter paystack, mpesa, bank, or other.", "paystack") || "").trim().toLowerCase();
+    if (!["paystack", "mpesa", "bank", "other"].includes(method)) { toast("Choose paystack, mpesa, bank, or other.", "error"); return; }
+    const external_reference = (window.prompt("Enter the refund, M-Pesa, or bank transaction reference:") || "").trim();
+    if (external_reference.length < 3 || external_reference.length > 120) { toast("Enter a valid settlement reference (3–120 characters).", "error"); return; }
     setBusy(done, true, "Saving…");
     try {
-      await api.post(`${base}/refunds/${encodeURIComponent(r.reference)}/refunded`);
-      toast("Marked as refunded.");
+      await api.post(`${base}/refunds/${encodeURIComponent(r.reference)}/refunded`, { method, external_reference });
+      toast("Refund settlement recorded.");
       await loadRefunds();
     } catch (err) {
       setBusy(done, false);
@@ -129,16 +156,46 @@ function refundRow(r) {
     done);
 }
 
+
+function refundHistoryRow(r) {
+  return h("li", { class: "refunds__row refunds__row--history" },
+    h("div", null, h("strong", null, `KSh ${num(r.amount)}`), h("small", null, `Recorded ${fmtDate(r.recorded_at)}`)),
+    h("div", { class: "refunds__ref" }, h("span", { class: "code" }, r.reference)),
+    h("div", null, h("strong", null, r.method.toUpperCase()), h("small", null, r.external_reference)),
+    r.note ? h("small", null, r.note) : h("span", { class: "refunds__settled" }, "Recorded"));
+}
+
 function showHeader() {
   document.title = `${event.title}: guests and door | digi`;
   $("#title").textContent = event.title;
   $("#meta").textContent = `${fmtDay(event.start_date)}, ${fmtTime(event.start_date)}${event.location ? ` · ${event.location}` : ""}`;
   $("#head-top").replaceChildren(statusPill(event));
-  $("#head-actions").replaceChildren(
-    h("a", { class: "btn btn--ghost btn--sm", href: `/organize/events/${encodeURIComponent(id)}/edit` }, icon("pencil"), "Edit event"),
+  const open = statusOf(event).key !== "done" && !event.cancelled;
+  $("#head-actions").replaceChildren(...[
+    event.cancelled ? null : h("a", { class: "btn btn--ghost btn--sm", href: `/organize/events/${encodeURIComponent(id)}/edit` }, icon("pencil"), "Edit event"),
     h("a", { class: "btn btn--ghost btn--sm", href: `/events/${encodeURIComponent(id)}` }, icon("external"), "View page"),
-    shareControl(event), // copy the link or send it on WhatsApp or email, to get the first guests
-  );
+    event.cancelled ? null : shareControl(event), // copy the link or send it on WhatsApp or email, to get the first guests
+    open ? h("button", { class: "btn btn--danger btn--sm", type: "button", onclick: (e) => void cancelEvent(e.currentTarget) }, icon("x"), "Cancel event") : null,
+  ].filter(Boolean));
+  $("#cancel-banner").replaceChildren(...(event.cancelled
+    ? [h("div", { class: "alert alert--error", role: "status" }, h("strong", null, "This event was cancelled."), event.cancel_reason ? ` Reason given to guests: ${event.cancel_reason}` : "")]
+    : []));
+}
+
+async function cancelEvent(button) {
+  const reason = await askToCancel({ event, guests });
+  if (reason == null) return;
+  setBusy(button, true, "Cancelling…");
+  try {
+    const { cancelled_bookings: bookings, refunds_due: refundsDue } = await api.post(`${base}/cancel`, { reason });
+    toast(`Event cancelled. ${plural(bookings, "booking")} cancelled${refundsDue ? `, ${plural(refundsDue, "refund")} to send` : ""}.`);
+    await load();
+  } catch (err) {
+    setBusy(button, false);
+    $("#alert").className = "alert alert--error";
+    $("#alert").textContent = err.message;
+    $("#alert").focus();
+  }
 }
 
 /* ---------- Numbers (from the guest list, so they always agree with the table and the door) ---------- */
@@ -176,11 +233,13 @@ function renderGuests() {
   $("#csv").hidden = guests.length === 0;
   $(".tools .search").hidden = guests.length === 0;
   if (!guests.length) {
-    box.replaceChildren(statePanel({
-      iconName: "users", title: "No bookings yet",
-      text: "Guests appear here the moment they book. Share your event page to get the first one.",
-      action: h("button", { class: "btn btn--primary btn--sm", type: "button", onclick: () => copyText(`${location.origin}/events/${encodeURIComponent(id)}`, toast, "Event link copied.") }, icon("copy"), "Copy event link"),
-    }));
+    box.replaceChildren(statePanel(event?.cancelled
+      ? { iconName: "users", title: "No guests left", text: "Everyone’s booking was cancelled along with the event, and each guest was told. Any money that was paid is listed under refunds." }
+      : {
+        iconName: "users", title: "No bookings yet",
+        text: "Guests appear here the moment they book. Share your event page to get the first one.",
+        action: h("button", { class: "btn btn--primary btn--sm", type: "button", onclick: () => copyText(`${location.origin}/events/${encodeURIComponent(id)}`, toast, "Event link copied.") }, icon("copy"), "Copy event link"),
+      }));
     return;
   }
   $("#find-status").textContent = query ? `${plural(list.length, "guest")} match “${$("#find").value.trim()}”.` : "";

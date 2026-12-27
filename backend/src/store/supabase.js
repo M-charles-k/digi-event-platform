@@ -3,12 +3,14 @@ import { createClient } from '@supabase/supabase-js';
 import { HttpError, forbidden, notFound } from '../errors.js';
 import { SALES_DAYS, buildSummary } from '../summary.js';
 import { canonicalCategory, sameCategory } from '../categories.js';
-import { adminActivityView, adminApplicationView, adminOverviewView, adminUserView, applicationView, attendeeView, bookingView, checkInView, doorEventView, doorGuestView, eventView, hostView, profileView, staffRowView } from '../views.js';
+import { adminActivityView, adminApplicationView, adminOverviewView, adminUserView, applicationView, attendeeView, bookingView, changeView, checkInView, doorEventView, doorGuestView, eventView, hostView, notificationView, prefsView, profileView, staffRowView } from '../views.js';
 import { ADMIN_MESSAGE } from '../middleware/roles.js';
 
 const EVENT_COLS = 'id,title,description,category,start_date,end_date,location,image_url,max_attendees,price,organizer_id,created_at';
-const BOOKING_COLS =
-  'id,event_id,booking_date,number_of_attendees,total_price,booking_status,code,checked_in_at,hold_expires_at,events(id,title,category,start_date,end_date,location,image_url)';
+// v10 adds events.cancelled_at / cancel_reason. Until the setup SQL has been run, the old columns are used so nothing stops working.
+const EVENT_COLS_V10 = `${EVENT_COLS},cancelled_at,cancel_reason`;
+const bookingCols = (cancel) =>
+  `id,event_id,booking_date,number_of_attendees,total_price,booking_status,code,checked_in_at,hold_expires_at,events(id,title,category,start_date,end_date,location,image_url${cancel ? ',cancelled_at,cancel_reason' : ''})`;
 const PROFILE_COLS = 'first_name,last_name,phone_number,location,profile_picture_url';
 const HOST_COLS = 'user_id,display_name,bio,logo_url,cover_url,website_url,instagram_url,facebook_url,x_url,contact_email,contact_phone';
 export const IMAGE_BUCKET = 'event-images';
@@ -36,6 +38,13 @@ function dbError(error, { fallback = 'Something went wrong. Please try again.', 
   }
   if (msg.startsWith('ALREADY_BOOKED') || (code === '23505' && !msg.includes('bookings_code'))) return new HttpError(409, 'You already have a booking for this event.', 'already_booked');
   if (msg.startsWith('EVENT_ENDED')) return new HttpError(409, 'This event has already finished.', 'event_ended');
+  if (msg.startsWith('EVENT_CANCELLED') || msg.startsWith('CANCEL_VIA_FUNCTION')) return new HttpError(409, 'This event was cancelled by the host.', 'event_cancelled');
+  if (msg.startsWith('ALREADY_CANCELLED')) return new HttpError(409, 'This event is already cancelled.', 'already_cancelled');
+  if (msg.startsWith('REASON_REQUIRED')) return new HttpError(400, 'Tell guests why the event is cancelled.', 'validation_error', { reason: 'Tell guests why the event is cancelled.' });
+  if (msg.startsWith('REASON_TOO_LONG')) return new HttpError(400, 'Keep the reason under 500 characters.', 'validation_error', { reason: 'Keep the reason under 500 characters.' });
+  if (msg.startsWith('WHATSAPP_NUMBER_INVALID')) return new HttpError(400, 'Enter your WhatsApp number with + and the country code, for example +254712345678.', 'validation_error', { whatsapp_number: 'Enter your WhatsApp number with + and the country code, for example +254712345678.' });
+  if (msg.startsWith('WHATSAPP_CONSENT_REQUIRED')) return new HttpError(400, 'Tick the box to confirm this is your number and that you want WhatsApp messages.', 'whatsapp_consent_required', { whatsapp_consent: 'Tick the box to confirm this is your number and that you want WhatsApp messages.' });
+  if (msg.startsWith('DELIVERY_NOT_FOUND')) return notFound('That delivery');
   if (msg.startsWith('EVENT_NOT_FOUND')) return notFound('That event');
   if (msg.startsWith('BOOKING_NOT_FOUND') || code === '22P02') return new HttpError(404, `${missing} could not be found.`, 'not_found');
   if (msg.startsWith('BOOKING_CANCELLED')) return new HttpError(409, 'That booking was cancelled, so it can’t be checked in.', 'booking_cancelled');
@@ -46,6 +55,16 @@ function dbError(error, { fallback = 'Something went wrong. Please try again.', 
   if (msg.startsWith('HOLD_EXPIRED')) return new HttpError(409, 'The 15 minutes to pay ran out, so the seats were released. Please book again.', 'hold_expired');
   if (msg.startsWith('AMOUNT_MISMATCH')) return new HttpError(409, 'The amount paid doesn’t match the booking.', 'amount_mismatch');
   if (msg.startsWith('PAYMENT_NOT_FOUND')) return new HttpError(404, 'We couldn’t find that payment.', 'not_found');
+  if (msg.startsWith('REFUND_METHOD_INVALID') || msg.startsWith('REFUND_REFERENCE_INVALID') || msg.startsWith('REFUND_NOTE_INVALID')) return new HttpError(400, 'Check the refund method, settlement reference, and note.', 'validation_error');
+  if (code === '23505' && /ent_refund_records/i.test(msg)) return new HttpError(409, 'That settlement reference has already been recorded.', 'duplicate_refund_reference');
+  if (msg.startsWith('FINANCE_SECRET_INVALID')) return new HttpError(503, 'Payout requests are not configured correctly. Please contact Digi support.', 'finance_not_configured');
+  if (msg.startsWith('INSUFFICIENT_PAYOUT_BALANCE')) return new HttpError(409, 'That amount is greater than your available balance.', 'insufficient_balance');
+  if (msg.startsWith('PAYOUT_TOO_SMALL')) return new HttpError(400, 'The minimum payout request is KSh 100.', 'validation_error');
+  if (msg.startsWith('BAD_PAYOUT_DESTINATION')) return new HttpError(400, 'Enter a valid Kenyan M-Pesa number.', 'validation_error');
+  if (msg.startsWith('PAYOUT_ALREADY_REVIEWED')) return new HttpError(409, 'That payout request has already been reviewed.', 'already_reviewed');
+  if (msg.startsWith('PAYOUT_NOT_APPROVED')) return new HttpError(409, 'Only an approved payout can be marked as paid.', 'payout_not_approved');
+  if (msg.startsWith('PAYOUT_BALANCE_CHANGED')) return new HttpError(409, 'The organizer’s available balance changed because of a refund liability. Reconcile the balance before approving.', 'payout_balance_changed');
+  if (msg.startsWith('PAYOUT_NOT_FOUND')) return notFound('That payout request');
   if (msg.startsWith('PAYMENT_SECRET_INVALID')) {
     console.error('[payments] PAYMENTS_DB_SECRET does not match the one stored in the database (ent_set_payment_secret).');
     return new HttpError(503, 'Payments aren’t set up correctly on our side yet. Please try again later.', 'payments_misconfigured');
@@ -102,7 +121,7 @@ function authError(error) {
   return new HttpError(502, 'Sign-in is unavailable right now. Please try again.', 'upstream_error');
 }
 
-export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '' }) {
+export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '', financeSecret = '', commissionBps = 0 }) {
   const opaqueKey = key.startsWith('sb_publishable_') || key.startsWith('sb_secret_');
 
   // Same header handling as the generated Lovable client: new-style API keys are not JWTs,
@@ -155,7 +174,7 @@ export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '' }
   const takenOf = (map, id) => (map ? (map.get(id) ?? 0) : null);
 
   async function eventRow(id) {
-    const { data, error } = await anon.from('events').select(EVENT_COLS).eq('id', id).maybeSingle();
+    const { data, error } = await selectEvents((cols) => anon.from('events').select(cols).eq('id', id).maybeSingle());
     if (error) {
       if (error.code === '22P02') return null; // not a valid uuid
       throw dbError(error);
@@ -248,6 +267,29 @@ export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '' }
 
   const one = (data) => (Array.isArray(data) ? data[0] : data) ?? null;
 
+  // Reads of events and bookings ask for the cancellation columns; if the database does not have them yet, ask again without.
+  let cancelColumns = { ok: true, retryAt: 0 };
+  const tryCancelColumns = () => cancelColumns.ok || Date.now() >= cancelColumns.retryAt;
+  const noCancelColumns = (error) => {
+    if (!isMissingColumn(error) || !/cancel/i.test(error.message ?? '')) return false;
+    cancelColumns = { ok: false, retryAt: Date.now() + 60_000 };
+    console.warn('[supabase] events.cancelled_at is missing, so event cancelling is off (run backend/sql/supabase-setup.sql to turn it on).');
+    return true;
+  };
+  async function selectEvents(build) {
+    const first = tryCancelColumns();
+    let result = await build(first ? EVENT_COLS_V10 : EVENT_COLS);
+    if (first && result.error && noCancelColumns(result.error)) result = await build(EVENT_COLS);
+    else if (first && !result.error) cancelColumns = { ok: true, retryAt: 0 };
+    return result;
+  }
+  async function selectBookings(build) {
+    const first = tryCancelColumns();
+    let result = await build(bookingCols(first));
+    if (first && result.error && noCancelColumns(result.error)) result = await build(bookingCols(false));
+    return result;
+  }
+
   /**
    * Extras (follower counts, trending, featured ...) must never take a page down. If the part of the database that
    * serves one has not been set up yet, use the fallback and say so in the log.
@@ -288,9 +330,17 @@ export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '' }
       await probe('my_role', undefined, 'my_role()');
       await probe('apply_organizer', { _brand_name: '', _about: '', _event_types: null, _website_url: null, _instagram_url: null, _phone: null }, 'apply_organizer()');
       await probe('admin_overview', undefined, 'admin_overview()');
+      await probe('record_payment_commission', { _reference: 'STAGE09_PROBE', _commission_bps: 0, _secret: '' }, 'record_payment_commission()');
+      await probe('organizer_request_payout', { _organizer_id: '00000000-0000-0000-0000-000000000000', _amount_subunits: 10000, _method: 'mpesa', _destination: '+254712345678', _commission_bps: 0, _secret: '' }, 'organizer_request_payout()');
+      const financeSetup = await anon.rpc('ent_finance_setup_status');
+      if (financeSetup.error && isMissingFunction(financeSetup.error)) missing.push('Stage 09 financial migration');
+      else if (!financeSetup.error && financeSetup.data?.ready !== true) missing.push('Stage 09 financial migration');
       await probe('host_directory', { _limit: 1 }, 'host_directory()');
       await probe('trending_events', { _days: 7, _limit: 1 }, 'trending_events()');
-      for (const table of ['host_follows', 'featured_events']) {
+      await probe('organizer_cancel_event', { _event_id: '00000000-0000-0000-0000-000000000000', _reason: '' }, 'organizer_cancel_event()');
+      await probe('notification_prefs_get', undefined, 'notification_prefs_get()');
+      await probe('claim_my_deliveries', { _limit: 1 }, 'claim_my_deliveries()');
+      for (const table of ['host_follows', 'featured_events', 'notifications', 'event_changes']) {
         const t = await anon.from(table).select('*').limit(1);
         if (t.error && isMissingTable(t.error)) missing.push(`${table} table`);
       }
@@ -300,6 +350,8 @@ export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '' }
       if (col.error && isMissingColumn(col.error)) missing.push('bookings.code');
       const hold = await anon.from('bookings').select('hold_expires_at').limit(1);
       if (hold.error && isMissingColumn(hold.error)) missing.push('bookings.hold_expires_at');
+      const cancels = await anon.from('events').select('cancelled_at').limit(1);
+      if (cancels.error && isMissingColumn(cancels.error)) missing.push('events.cancelled_at');
       const made = await anon.from('events').select('created_at').limit(1);
       if (made.error && isMissingColumn(made.error)) missing.push('events.created_at');
       // Signed out, the saved list is off limits ("permission denied"); only a table that isn't there counts as missing.
@@ -399,17 +451,15 @@ export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '' }
 
     events: {
       async list({ q, category } = {}) {
-        const { data, error } = await anon
-          .from('events')
-          .select(EVENT_COLS)
-          .gte('end_date', new Date().toISOString())
-          .order('start_date', { ascending: true })
-          .limit(500);
+        const { data, error } = await selectEvents((cols) =>
+          anon.from('events').select(cols).gte('end_date', new Date().toISOString()).order('start_date', { ascending: true }).limit(500),
+        );
         if (error) throw dbError(error);
         const taken = await seatMap();
         const needle = q?.trim().toLowerCase();
         const cat = category && category !== 'All events' ? category : null;
         return data
+          .filter((r) => !r.cancelled_at)
           .filter((r) => !cat || sameCategory(r.category, cat))
           .filter((r) => !needle || [r.title, r.description, r.location, r.category].some((v) => (v ?? '').toLowerCase().includes(needle)))
           .map((r) => eventView(r, takenOf(taken, r.id)));
@@ -419,6 +469,12 @@ export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '' }
         const row = await eventRow(id);
         if (!row) return null;
         return eventView(row, takenOf(await seatMap(), row.id));
+      },
+
+      /** The public log of date, time and place changes (and the cancellation), newest first. */
+      async changes(id) {
+        const rows = await soft('event_changes', () => anon.from('event_changes').select('id,kind,changed_at,changes,reason').eq('event_id', id).order('changed_at', { ascending: false }).order('id', { ascending: false }).limit(20), []);
+        return rows.map(changeView);
       },
     },
 
@@ -453,8 +509,8 @@ export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '' }
         if (!data) return null;
         const now = new Date().toISOString();
         const [{ data: rows, error: eventsError }, { data: pastRows }] = await Promise.all([
-          anon.from('events').select(EVENT_COLS).eq('organizer_id', id).gte('end_date', now).order('start_date', { ascending: true }).limit(100),
-          anon.from('events').select(EVENT_COLS).eq('organizer_id', id).lt('end_date', now).order('start_date', { ascending: false }).limit(12),
+          selectEvents((cols) => anon.from('events').select(cols).eq('organizer_id', id).gte('end_date', now).order('start_date', { ascending: true }).limit(100)),
+          selectEvents((cols) => anon.from('events').select(cols).eq('organizer_id', id).lt('end_date', now).order('start_date', { ascending: false }).limit(12)),
         ]);
         if (eventsError) throw dbError(eventsError, { fallback: 'We couldn’t load that host’s events.' });
         const [taken, followers, approved, following] = await Promise.all([
@@ -465,7 +521,7 @@ export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '' }
         ]);
         return {
           host: { ...hostView(data), approved: approved === true, follower_count: Number(followers) || 0, following: Boolean(following) },
-          events: rows.map((r) => eventView(r, takenOf(taken, r.id))),
+          events: rows.filter((r) => !r.cancelled_at).map((r) => eventView(r, takenOf(taken, r.id))),
           past_events: (pastRows ?? []).map((r) => eventView(r, takenOf(taken, r.id))),
         };
       },
@@ -545,8 +601,9 @@ export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '' }
     // What the home page's lists are worked out from (see src/home.js).
     home: {
       async upcoming() {
-        const { data, error } = await anon.from('events').select(EVENT_COLS).gte('end_date', new Date().toISOString()).order('start_date', { ascending: true }).limit(500);
+        const { data: all, error } = await selectEvents((cols) => anon.from('events').select(cols).gte('end_date', new Date().toISOString()).order('start_date', { ascending: true }).limit(500));
         if (error) throw dbError(error);
+        const data = all.filter((r) => !r.cancelled_at);
         const [taken, hosts] = await Promise.all([seatMap(), soft('organizer_profiles', () => anon.from('organizer_profiles').select('user_id').limit(2000), [])]);
         const withPage = new Set(hosts.map((h) => h.user_id));
         return data.map((r) => ({ event: eventView(r, takenOf(taken, r.id)), host_id: withPage.has(r.organizer_id) ? r.organizer_id : null }));
@@ -602,10 +659,15 @@ export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '' }
       },
 
       async listMine(ctx) {
-        const { data, error } = await asUser(ctx).from('bookings').select(BOOKING_COLS).eq('user_id', ctx.user.id).order('booking_date', { ascending: false });
+        const client = asUser(ctx);
+        const [{ data, error }, states] = await Promise.all([
+          selectBookings((cols) => client.from('bookings').select(cols).eq('user_id', ctx.user.id).order('booking_date', { ascending: false })),
+          soft('my_refund_states()', () => client.rpc('my_refund_states'), []),
+        ]);
         if (error) throw dbError(error);
+        const refund = new Map(states.map((r) => [r.out_booking_id, r.out_state]));
         // A booking still waiting for payment is only worth showing while its seats are held.
-        return data.filter((r) => r.booking_status !== 'pending' || new Date(r.hold_expires_at).getTime() > Date.now()).map((r) => bookingView(r, r.events));
+        return data.filter((r) => r.booking_status !== 'pending' || new Date(r.hold_expires_at).getTime() > Date.now()).map((r) => bookingView({ ...r, refund: refund.get(r.id) ?? null }, r.events));
       },
 
       async cancel(ctx, id) {
@@ -634,15 +696,40 @@ export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '' }
       },
 
       /** Money has arrived (Paystack said so). Needs the server secret, so only this server can call it. */
-      async confirm({ reference, amount, currency }) {
-        const { data, error } = await anon.rpc('confirm_booking_payment', { _reference: reference, _amount: amount, _currency: currency, _secret: paymentsSecret });
-        if (error) throw dbError(error, { fallback: 'We couldn’t record that payment.' });
-        const r = Array.isArray(data) ? data[0] : data;
+      async confirm({ reference, amount, currency, commissionBps = 0 }) {
+        let result = await anon.rpc('confirm_booking_payment_v2', { _reference: reference, _amount: amount, _currency: currency, _secret: paymentsSecret, _commission_bps: commissionBps });
+        if (result.error && isMissingFunction(result.error)) {
+          // Backward-compatible path until the Stage 09 SQL migration is installed. The later snapshot call is idempotent.
+          result = await anon.rpc('confirm_booking_payment', { _reference: reference, _amount: amount, _currency: currency, _secret: paymentsSecret });
+          if (!result.error) {
+            const row = Array.isArray(result.data) ? result.data[0] : result.data;
+            if (row?.out_payment_status === 'paid') {
+              const snapshot = await anon.rpc('record_payment_commission', { _reference: reference, _commission_bps: commissionBps, _secret: paymentsSecret });
+              if (snapshot.error && !isMissingFunction(snapshot.error)) throw dbError(snapshot.error, { fallback: 'The payment succeeded, but its financial record could not be completed. Please retry verification.' });
+              if (snapshot.error && isMissingFunction(snapshot.error)) console.warn('[finance] apply stage-09-financials.sql to enable immutable commission snapshots.');
+            }
+          }
+        }
+        if (result.error) throw dbError(result.error, { fallback: 'We couldn’t record that payment.' });
+        const r = Array.isArray(result.data) ? result.data[0] : result.data;
         return { booking_id: r.out_booking_id, booking_status: r.out_booking_status, payment_status: r.out_payment_status };
       },
     },
 
     organizer: {
+      async financialSummary(ctx, commissionBps = 0) {
+        const { data, error } = await asUser(ctx).rpc('organizer_financial_summary', { _commission_bps: commissionBps });
+        if (error) throw dbError(error, { fallback: 'We couldn’t load your financial summary.' });
+        return data ?? { currency: 'KES', gross_subunits: 0, commission_subunits: 0, net_earnings_subunits: 0, pending_subunits: 0, approved_subunits: 0, paid_out_subunits: 0, available_subunits: 0, payouts: [] };
+      },
+
+      async requestPayout(ctx, { amount_subunits, method, destination, commissionBps = 0 }) {
+        if (!financeSecret || financeSecret.length < 32) throw new HttpError(503, 'Payout requests are not configured yet. Please contact Digi support.', 'finance_not_configured');
+        const { data, error } = await anon.rpc('organizer_request_payout', { _organizer_id: ctx.user.id, _amount_subunits: amount_subunits, _method: method, _destination: destination, _commission_bps: commissionBps, _secret: financeSecret });
+        if (error) throw dbError(error, { fallback: 'We couldn’t submit your payout request.' });
+        return one(data);
+      },
+
       /** Payments that have to go back to guests. */
       async refunds(ctx, id) {
         const { data, error } = await asUser(ctx).rpc('organizer_refunds', { _event_id: id });
@@ -650,15 +737,21 @@ export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '' }
         return (data ?? []).map((r) => ({ reference: r.ref, first_name: r.first_name, last_name: r.last_name, email: r.email, amount: Number(r.amount), paid_at: r.paid_at }));
       },
 
-      async markRefunded(ctx, id, reference) {
-        const { error } = await asUser(ctx).rpc('organizer_mark_refunded', { _event_id: id, _reference: reference });
-        if (error) throw dbError(error, { missing: 'That payment' });
+      async refundHistory(ctx, id) {
+        const { data, error } = await asUser(ctx).rpc('organizer_refund_history', { _event_id: id });
+        if (error) throw dbError(error, { missing: 'That event', fallback: 'We couldn’t load the refund history. Apply the Stage 10 database migration and try again.' });
+        return (data ?? []).map((r) => ({ reference: r.ref, method: r.method, external_reference: r.external_reference, amount: Number(r.amount), recorded_at: r.recorded_at, note: r.note }));
+      },
+
+      async markRefunded(ctx, id, reference, details) {
+        const { error } = await asUser(ctx).rpc('organizer_mark_refunded_v2', { _event_id: id, _reference: reference, _method: details.method, _external_reference: details.external_reference, _note: details.note });
+        if (error) throw dbError(error, { missing: 'That payment', fallback: 'We couldn’t record this refund. Apply the Stage 10 database migration and try again.' });
       },
 
       async summary(ctx) {
         const client = asUser(ctx);
         const [mine, stats, daily] = await Promise.all([
-          client.from('events').select(EVENT_COLS).eq('organizer_id', ctx.user.id).order('start_date', { ascending: true }),
+          selectEvents((cols) => client.from('events').select(cols).eq('organizer_id', ctx.user.id).order('start_date', { ascending: true })),
           client.rpc('organizer_event_stats'),
           client.rpc('organizer_sales_by_day', { _days: SALES_DAYS }),
         ]);
@@ -677,11 +770,7 @@ export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '' }
       },
 
       async create(ctx, input) {
-        const { data, error } = await asUser(ctx)
-          .from('events')
-          .insert({ ...toRow(input), organizer_id: ctx.user.id })
-          .select(EVENT_COLS)
-          .single();
+        const { data, error } = await selectEvents((cols) => asUser(ctx).from('events').insert({ ...toRow(input), organizer_id: ctx.user.id }).select(cols).single());
         if (error) throw dbError(error, { fallback: 'We couldn’t save that event.' });
         return eventView(data, 0);
       },
@@ -693,17 +782,23 @@ export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '' }
           const message = `${taken} ticket${taken === 1 ? ' is' : 's are'} already booked, so the limit can’t go below that.`;
           throw new HttpError(409, message, 'capacity_below_booked', { max_attendees: message });
         }
-        const { data, error } = await asUser(ctx)
-          .from('events')
-          .update({ ...toRow(input), updated_at: new Date().toISOString() })
-          .eq('id', id)
-          .eq('organizer_id', ctx.user.id)
-          .select(EVENT_COLS)
-          .maybeSingle();
+        if (current.cancelled_at) throw new HttpError(409, 'This event was cancelled by the host.', 'event_cancelled');
+        const { data, error } = await selectEvents((cols) =>
+          asUser(ctx).from('events').update({ ...toRow(input), updated_at: new Date().toISOString() }).eq('id', id).eq('organizer_id', ctx.user.id).select(cols).maybeSingle(),
+        );
         if (error) throw dbError(error, { fallback: 'We couldn’t save those changes.' });
         if (!data) throw notFound('That event');
         if (current.image_url !== data.image_url) await dropImage(ctx, current.image_url);
         return eventView(data, taken);
+      },
+
+      /** Cancel an event: every ticket is cancelled and its holder told, paid tickets go on the refund list. The event stays. */
+      async cancel(ctx, id, reason) {
+        await ownedRow(ctx, id);
+        const { data, error } = await asUser(ctx).rpc('organizer_cancel_event', { _event_id: id, _reason: reason });
+        if (error) throw dbError(error, { fallback: 'We couldn’t cancel that event.', missing: 'That event' });
+        const r = one(data);
+        return { cancelled_bookings: Number(r?.out_cancelled_bookings ?? 0), refunds_due: Number(r?.out_refunds_due ?? 0) };
       },
 
       async remove(ctx, id) {
@@ -749,6 +844,84 @@ export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '' }
       },
     },
 
+    // Each person's notification centre, their choices, the browsers they allowed, and the queue the server sends from.
+    // Every call runs with the person's own token; the database decides what they may see or collect.
+    notifications: {
+      async list(ctx, limit = 30) {
+        const client = asUser(ctx);
+        const [rows, unread] = await Promise.all([
+          soft('notifications', () => client.from('notifications').select('id,kind,title,body,url,event_id,created_at,read_at').order('created_at', { ascending: false }).order('id', { ascending: false }).limit(limit), []),
+          this.unread(ctx),
+        ]);
+        return { notifications: rows.map(notificationView), unread };
+      },
+
+      async unread(ctx) {
+        try {
+          const { count, error } = await asUser(ctx).from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null);
+          if (error) {
+            if (!isMissingTable(error)) console.warn('[supabase] could not count notifications:', error.message);
+            return 0;
+          }
+          return count ?? 0;
+        } catch (e) {
+          console.warn('[supabase] could not count notifications:', e.message);
+          return 0;
+        }
+      },
+
+      async markRead(ctx, { ids = [], all = false }) {
+        const { data, error } = await asUser(ctx).rpc('notifications_mark_read', { _ids: ids, _all: all });
+        if (error) throw dbError(error, { fallback: 'We couldn’t mark those as read.' });
+        return Number(data ?? 0);
+      },
+
+      async getPrefs(ctx) {
+        const { data, error } = await asUser(ctx).rpc('notification_prefs_get');
+        if (error) throw dbError(error, { fallback: 'We couldn’t load your notification settings.' });
+        const r = one(data) ?? {};
+        return prefsView({
+          tickets_push: r.out_tickets_push ?? true,
+          news_in_app: r.out_news_in_app ?? true,
+          news_push: r.out_news_push ?? false,
+          tickets_whatsapp: r.out_tickets_whatsapp ?? false,
+          whatsapp_number: r.out_whatsapp_number ?? null,
+          whatsapp_consent_at: r.out_whatsapp_consent_at ?? null,
+          push_devices: r.out_push_devices ?? 0,
+        });
+      },
+
+      async setPrefs(ctx, input) {
+        const { error } = await asUser(ctx).rpc('notification_prefs_set', { _prefs: Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)) });
+        if (error) throw dbError(error, { fallback: 'We couldn’t save your notification settings.' });
+      },
+
+      async subscribe(ctx, { endpoint, keys }, userAgent = null) {
+        const { error } = await asUser(ctx).rpc('push_subscribe', { _endpoint: endpoint, _p256dh: keys.p256dh, _auth: keys.auth, _user_agent: userAgent });
+        if (error) throw dbError(error, { fallback: 'We couldn’t turn on notifications for this browser.' });
+      },
+
+      async unsubscribe(ctx, endpoint) {
+        const { error } = await asUser(ctx).rpc('push_unsubscribe', { _endpoint: endpoint });
+        if (error) throw dbError(error, { fallback: 'We couldn’t turn off notifications for this browser.' });
+      },
+
+      /** The push and WhatsApp messages that the caller's own action created, handed out once. */
+      async claim(ctx, limit = 200) {
+        const { data, error } = await asUser(ctx).rpc('claim_my_deliveries', { _limit: limit });
+        if (error) throw dbError(error, { fallback: 'We couldn’t collect the messages to send.' });
+        return (data ?? []).map((r) => ({
+          id: Number(r.out_id), channel: r.out_channel, endpoint: r.out_endpoint, p256dh: r.out_p256dh, auth: r.out_auth, phone: r.out_phone,
+          title: r.out_title, body: r.out_body, url: r.out_url,
+        }));
+      },
+
+      async finish(ctx, id, status, error = null, gone = false) {
+        const { error: failed } = await asUser(ctx).rpc('finish_my_delivery', { _id: id, _status: status, _error: error, _gone: gone });
+        if (failed) throw dbError(failed, { fallback: 'We couldn’t record that message.' });
+      },
+    },
+
     // "attendee", "organizer" or "admin". The database decides; nothing the browser sends is trusted for this.
     roles: {
       async mine(ctx) {
@@ -783,6 +956,24 @@ export function createSupabaseStore({ url, key, fetchImpl, paymentsSecret = '' }
 
     // The admin area: every function checks, inside the database, that the caller is an admin.
     admin: {
+      async payoutRequests(ctx, { status = 'all' } = {}) {
+        const { data, error } = await asUser(ctx).rpc('admin_list_payout_requests', { _status: status, _limit: 200 });
+        if (error) throw dbError(error, { fallback: 'We couldn’t load payout requests.' });
+        return data ?? [];
+      },
+
+      async reviewPayout(ctx, id, { decision, note }) {
+        const { data, error } = await asUser(ctx).rpc('admin_review_payout_request', { _id: id, _decision: decision, _note: note ?? null });
+        if (error) throw dbError(error, { fallback: 'We couldn’t review that payout request.' });
+        return one(data);
+      },
+
+      async markPayoutPaid(ctx, id, externalReference) {
+        const { data, error } = await asUser(ctx).rpc('admin_mark_payout_paid', { _id: id, _external_reference: externalReference });
+        if (error) throw dbError(error, { fallback: 'We couldn’t record that payout.' });
+        return one(data);
+      },
+
       async overview(ctx) {
         const { data, error } = await asUser(ctx).rpc('admin_overview');
         if (error) throw dbError(error, { fallback: 'We couldn’t load the overview.' });

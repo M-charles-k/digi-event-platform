@@ -39,7 +39,7 @@ export function buildSummary({ events, stats, daily, now = new Date() }) {
   return {
     totals: {
       events: hosted.length,
-      upcoming: hosted.filter((e) => new Date(e.end_date).getTime() >= t).length,
+      upcoming: hosted.filter((e) => !e.cancelled && new Date(e.end_date).getTime() >= t).length,
       tickets_sold: sum('tickets_booked'),
       revenue: sum('revenue'),
       checked_in: sum('checked_in'),

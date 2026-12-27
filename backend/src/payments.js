@@ -96,7 +96,7 @@ export function createPayments({ config, store, fetchImpl = fetch }) {
       const data = await paystack('GET', `/transaction/verify/${encodeURIComponent(reference)}`);
       if (data.missing) return { status: 'pending', booking_id: mine?.booking_id }; // the person has not got as far as paying yet
       if (data.status === 'success') {
-        const done = await store.payments.confirm({ reference, amount: Number(data.amount), currency: data.currency });
+        const done = await store.payments.confirm({ reference, amount: Number(data.amount), currency: data.currency, commissionBps: config.finance?.commissionBps ?? 0 });
         return { status: done.payment_status, booking_id: done.booking_id };
       }
       return { status: ['failed', 'abandoned', 'reversed'].includes(data.status) ? 'failed' : 'pending', booking_id: mine?.booking_id };
@@ -108,7 +108,7 @@ export function createPayments({ config, store, fetchImpl = fetch }) {
       const p = await store.payments.lookup(ctx, reference);
       if (!p) throw new HttpError(404, 'We couldn’t find that payment.', 'not_found');
       if (outcome !== 'success') return { status: 'failed', booking_id: p.booking_id };
-      const done = await store.payments.confirm({ reference, amount: p.amount_subunits, currency: p.currency });
+      const done = await store.payments.confirm({ reference, amount: p.amount_subunits, currency: p.currency, commissionBps: config.finance?.commissionBps ?? 0 });
       return { status: done.payment_status, booking_id: done.booking_id };
     },
 

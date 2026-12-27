@@ -2,35 +2,40 @@ import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { createPayments } from '../src/payments.js';
+import { createNotifier } from '../src/notify/index.js';
 import { createMemoryStore } from '../src/store/memory.js';
 
-export async function startServer({ store, demo = false, paymentsFetch, ...overrides } = {}) {
+export async function startServer({ store, storeMode = 'memory', demo = false, paymentsFetch, notifier: makeNotifier, ...overrides } = {}) {
   // The tests must give the same answers on any machine, so every setting that could come from a real .env or the
   // shell (PUBLIC_URL, DEMO_MODE, GOOGLE_SIGNIN, SUPABASE_URL ...) is pinned to what a clean machine would have.
   const config = loadConfig({
-    store: 'memory',
+    store: storeMode,
     publicUrl: '',
     trustProxy: false,
     cookieSecure: false,
     isProd: false,
     demo: true,
     googleSignin: null,
+    passkeys: { enabled: false },
     supabase: { url: '', key: '' },
     imageHosts: [],
     supportEmail: '',
     payments: { mode: 'off', paystackKey: '', dbSecret: '', holdMinutes: 15 },
+    notify: { vapid: { publicKey: '', privateKey: '', subject: '' }, whatsapp: { mode: 'off', token: '', phoneNumberId: '', template: '', templateLang: 'en', apiVersion: 'v21.0' } },
     limits: { api: { windowMs: 60_000, limit: 100_000 }, auth: { windowMs: 60_000, limit: 100_000 } },
     ...overrides,
   });
   const theStore = store ?? createMemoryStore({ demo });
   await theStore.ready;
-  const app = createApp({ store: theStore, config, payments: createPayments({ config, store: theStore, fetchImpl: paymentsFetch }) });
+  // makeNotifier(config, store) lets a test plug in a pretend push service or WhatsApp.
+  const notifier = makeNotifier ? makeNotifier(config, theStore) : createNotifier({ config, store: theStore });
+  const app = createApp({ store: theStore, config, payments: createPayments({ config, store: theStore, fetchImpl: paymentsFetch }), notifier });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
   const base = `http://127.0.0.1:${server.address().port}`;
   stores.set(base, theStore);
-  return { server, store: theStore, config, base };
+  return { server, store: theStore, config, base, notifier };
 }
 
 // Which store sits behind which test server, so signUp() can give a new account a role.

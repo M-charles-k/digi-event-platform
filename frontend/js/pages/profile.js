@@ -142,7 +142,95 @@ function pictureAndDetails() {
 
 /* ---------- Sign-in details ---------- */
 function security() {
-  return h("div", { class: "account__stack" }, passwordForm(), emailSection());
+  return h("div", { class: "account__stack" }, passwordForm(), emailSection(), passkeySection());
+}
+
+function decodeBase64Url(value) {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64 + "=".repeat((4 - base64.length % 4) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0)).buffer;
+}
+
+function encodeBase64Url(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function creationOptionsFromJSON(options) {
+  if (window.PublicKeyCredential?.parseCreationOptionsFromJSON) {
+    return PublicKeyCredential.parseCreationOptionsFromJSON(options);
+  }
+  return {
+    ...options,
+    challenge: decodeBase64Url(options.challenge),
+    user: { ...options.user, id: decodeBase64Url(options.user.id) },
+    excludeCredentials: (options.excludeCredentials || []).map((credential) => ({
+      ...credential,
+      id: decodeBase64Url(credential.id),
+      type: credential.type || "public-key",
+    })),
+  };
+}
+
+function serializeRegistrationCredential(credential) {
+  if (typeof credential.toJSON === "function") return credential.toJSON();
+  return {
+    id: credential.id,
+    rawId: credential.id,
+    response: {
+      attestationObject: encodeBase64Url(credential.response.attestationObject),
+      clientDataJSON: encodeBase64Url(credential.response.clientDataJSON),
+    },
+    type: "public-key",
+    clientExtensionResults: credential.getClientExtensionResults(),
+    ...(credential.authenticatorAttachment ? { authenticatorAttachment: credential.authenticatorAttachment } : {}),
+  };
+}
+
+function passkeySection() {
+  const section = h("section", { class: "organizer-form account__form", "aria-labelledby": "passkey-h" },
+    h("h2", { id: "passkey-h" }, "Passkeys"),
+    h("p", { class: "account__lead" }, "Sign in securely with your device's fingerprint, face recognition, PIN or a security key."),
+    h("p", { class: "field__hint", role: "status" }, "Checking passkey availability…"));
+  const status = section.querySelector('[role="status"]');
+  api.get("/api/auth/passkey-config").then((config) => {
+    if (!config?.enabled || !window.isSecureContext || !window.PublicKeyCredential) {
+      section.remove();
+      return;
+    }
+    const action = h("button", { class: "btn btn--ghost", type: "button" }, icon("shield"), " Add a passkey");
+    status.textContent = "A passkey is stored by your device or password manager. Digi never receives your fingerprint or face data.";
+    section.append(h("div", { class: "form-actions" }, action));
+    action.addEventListener("click", async () => {
+      if (action.disabled) return;
+      action.disabled = true;
+      action.textContent = "Setting up…";
+      status.textContent = "Follow the prompt from your device to create a passkey.";
+      try {
+        const started = await api.post("/api/auth/passkeys/registration/options");
+        if (!started?.challenge_id || !started?.options) throw new Error("The passkey challenge was incomplete.");
+        const credential = await navigator.credentials.create({ publicKey: creationOptionsFromJSON(started.options) });
+        if (!credential) throw new Error("No passkey was created.");
+        await api.post("/api/auth/passkeys/registration/verify", {
+          challenge_id: started.challenge_id,
+          credential: serializeRegistrationCredential(credential),
+        });
+        status.textContent = "Your passkey has been added. You can now use it on the Digi login page.";
+        status.classList.add("alert", "alert--success");
+        action.remove();
+      } catch (error) {
+        status.textContent = error?.name === "NotAllowedError"
+          ? "Passkey setup was cancelled. You can try again whenever you're ready."
+          : (error?.message || "We couldn't add that passkey. Please try again.");
+        action.disabled = false;
+        action.textContent = "Add a passkey";
+      }
+    });
+  }).catch(() => section.remove());
+  return section;
 }
 
 function passwordForm() {

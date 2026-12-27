@@ -8,6 +8,7 @@ export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many
 
 /** Where an event is in its life. The label always says it in words; colour is only a hint. */
 export function statusOf(event, now = Date.now()) {
+  if (event.cancelled) return { key: "cancelled", label: "Cancelled" };
   const start = new Date(event.start_date).getTime();
   const end = new Date(event.end_date).getTime();
   if (now >= end) return { key: "done", label: "Finished" };

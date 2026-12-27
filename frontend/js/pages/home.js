@@ -24,7 +24,15 @@ const ALL = "All events";
 const PICKS_SHOWN = 3;
 
 const params = new URLSearchParams(location.search);
-const state = { events: [], category: params.get("category") || ALL, query: params.get("q") || "", pick: null, picks: [], pickExpanded: new Set() };
+const state = {
+  events: [],
+  category: params.get("category") || ALL,
+  query: params.get("q") || "",
+  when: ["any", "today", "weekend", "week"].includes(params.get("when")) ? params.get("when") : "any",
+  price: ["all", "free", "paid"].includes(params.get("price")) ? params.get("price") : "all",
+  sort: ["soonest", "price-low", "price-high"].includes(params.get("sort")) ? params.get("sort") : "soonest",
+  pick: null, picks: [], pickExpanded: new Set(),
+};
 const cardEls = new Map(); // event id -> its card, built once so filtering can glide them around
 let ringFx = null;
 let firstRender = true;
@@ -138,6 +146,9 @@ function syncUrl() {
   const next = new URLSearchParams();
   if (state.category !== ALL) next.set("category", state.category);
   if (state.query.trim()) next.set("q", state.query.trim());
+  if (state.when !== "any") next.set("when", state.when);
+  if (state.price !== "all") next.set("price", state.price);
+  if (state.sort !== "soonest") next.set("sort", state.sort);
   const qs = next.toString();
   history.replaceState(null, "", location.pathname + (qs ? `?${qs}` : ""));
 }
@@ -227,6 +238,11 @@ function onSavedChange() {
 
 function buildSearch() {
   const input = $("#q"), clearBtn = $("#q-clear");
+  input.value = state.query;
+  clearBtn.hidden = !state.query;
+  $("#filter-when").value = state.when;
+  $("#filter-price").value = state.price;
+  $("#filter-sort").value = state.sort;
   input.addEventListener("input", () => {
     state.query = input.value;
     clearBtn.hidden = !state.query;
@@ -234,15 +250,56 @@ function buildSearch() {
     syncUrl();
   });
   clearBtn.addEventListener("click", () => { input.value = ""; state.query = ""; clearBtn.hidden = true; renderGrid(); syncUrl(); input.focus(); });
+  for (const [id, key] of [["#filter-when", "when"], ["#filter-price", "price"], ["#filter-sort", "sort"]]) {
+    $(id).addEventListener("change", (event) => {
+      state[key] = event.currentTarget.value;
+      renderGrid();
+      syncUrl();
+    });
+  }
+}
+
+function localDayStart(value = new Date()) {
+  const day = new Date(value);
+  day.setHours(0, 0, 0, 0);
+  return day;
+}
+
+function dateMatches(iso, filter, now = new Date()) {
+  if (filter === "any") return true;
+  const start = new Date(iso);
+  if (Number.isNaN(start.getTime())) return false;
+  const today = localDayStart(now);
+  if (filter === "today") {
+    const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
+    return start >= today && start < tomorrow;
+  }
+  if (filter === "week") return start >= now && start <= new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  if (filter === "weekend") {
+    const day = today.getDay(); // Sunday = 0, Saturday = 6
+    const daysToSaturday = (6 - day + 7) % 7;
+    const weekendStart = new Date(today);
+    if (day !== 0) weekendStart.setDate(weekendStart.getDate() + daysToSaturday);
+    const weekendEnd = new Date(weekendStart);
+    weekendEnd.setDate(weekendEnd.getDate() + (day === 0 ? 1 : 2));
+    return start >= weekendStart && start < weekendEnd;
+  }
+  return true;
 }
 
 function filtered() {
   const q = state.query.trim().toLowerCase();
-  return state.events.filter((e) => {
+  const list = state.events.filter((e) => {
     const inCategory = state.category === ALL || (e.category || "").toLowerCase() === state.category.toLowerCase();
     const matches = !q || [e.title, e.description, e.location, e.category].some((v) => String(v || "").toLowerCase().includes(q));
-    return inCategory && matches;
+    const price = Number(e.price) || 0;
+    const priceMatches = state.price === "all" || (state.price === "free" ? price <= 0 : price > 0);
+    return inCategory && matches && priceMatches && dateMatches(e.start_date, state.when);
   });
+  if (state.sort === "price-low") list.sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0) || a.start_date.localeCompare(b.start_date));
+  else if (state.sort === "price-high") list.sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0) || a.start_date.localeCompare(b.start_date));
+  else list.sort((a, b) => a.start_date.localeCompare(b.start_date));
+  return list;
 }
 
 function renderGrid() {
@@ -272,13 +329,28 @@ function renderGrid() {
     reveal(grid);
   }
   const show = new Set(list.map((e) => e.id));
-  const apply = () => { for (const [id, el] of cardEls) el.style.display = show.has(id) ? "" : "none"; };
+  const apply = () => {
+    for (const [id, el] of cardEls) el.style.display = show.has(id) ? "" : "none";
+    // Re-append visible cards in the selected order without rebuilding their controls or saved state.
+    for (const event of list) {
+      const card = cardEls.get(event.id);
+      if (card) grid.append(card);
+    }
+  };
   if (firstRender || !gsapLib) apply();
   else glide(apply);
   firstRender = false;
 
-  const filters = state.category !== ALL || state.query.trim();
-  $("#discover-sub").textContent = state.category === ALL ? "Everything on the calendar, soonest first." : `${state.category}, soonest first.`;
+  const filters = state.category !== ALL || state.query.trim() || state.when !== "any" || state.price !== "all";
+  const descriptions = [];
+  if (state.category !== ALL) descriptions.push(state.category);
+  if (state.when === "today") descriptions.push("today");
+  if (state.when === "weekend") descriptions.push("this weekend");
+  if (state.when === "week") descriptions.push("in the next 7 days");
+  if (state.price === "free") descriptions.push("free entry");
+  if (state.price === "paid") descriptions.push("paid entry");
+  const orderLabel = state.sort === "price-low" ? "lowest price first" : state.sort === "price-high" ? "highest price first" : "soonest first";
+  $("#discover-sub").textContent = `${descriptions.length ? descriptions.join(" · ") + " · " : "Everything on the calendar · "}${orderLabel}.`;
   if (!list.length) {
     note.textContent = "No events match.";
     slot.append(statePanel({
@@ -306,8 +378,11 @@ function glide(apply) {
 }
 
 function resetFilters() {
-  state.category = ALL; state.query = "";
+  state.category = ALL; state.query = ""; state.when = "any"; state.price = "all"; state.sort = "soonest";
   $("#q").value = ""; $("#q-clear").hidden = true;
+  $("#filter-when").value = state.when;
+  $("#filter-price").value = state.price;
+  $("#filter-sort").value = state.sort;
   syncCategories(); renderGrid(); syncUrl();
 }
 
